@@ -32,8 +32,8 @@ async function start({tab, terms}) {
   });
   await status({active: true, tab, sid});
   if (!(await page(tab, 'start'))) throw Error('播放器已變更，請重試。');
-  const {speakerColors,targetLanguage} = await chrome.storage.local.get({speakerColors:false,targetLanguage:'zh-Hant'});
-  const reply = await off('start', {streamId, terms, sid, speakerColors, targetLanguage});
+  const {speakerColors,targetLanguage,mix} = await chrome.storage.local.get({mix:0,speakerColors:false,targetLanguage:'zh-Hant'});
+  const reply = await off('start', {streamId, terms, sid, speakerColors, targetLanguage, mix});
   if (!reply?.ok) throw Error(reply?.error || '音訊初始化失敗。');
 }
 async function route(m, sender) {
@@ -71,7 +71,12 @@ function serial(fn) {
 // Offscreen documents only have the runtime API. Forward live changes
 // through the same queue as start/stop, even if the popup has closed.
 chrome.storage.onChanged.addListener((changes, area) => {
-  if (area !== 'local' || !changes.speakerColors) return;
+  if (area !== 'local') return;
+  if(changes.mix) serial(async()=>{
+    const state=await current();
+    if(state.active && await exists())await off('mix',{sid:state.sid,mix:changes.mix.newValue});
+  });
+  if (!changes.speakerColors) return;
   serial(async () => {
     const state = await current();
     if (state.active && await exists()) await off('speakerColors', {

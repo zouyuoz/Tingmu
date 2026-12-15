@@ -54,3 +54,12 @@ section p{margin:10px 0}
 select{font:inherit;display:block;margin:4px 0 14px;width:100%;padding:3px;border:1px solid #7f9db9}
 #about img{vertical-align:middle}
 
+
+#mixBox{margin-top:8px}
+#mixBox .slider{grid-template-columns:34px 1fr 34px;column-gap:5px}
+#mixBox label:last-child{text-align:right}
+#mixText{display:block;text-align:center;margin:3px auto 7px;color:#003f9c}
+#rec{display:flex;gap:8px;align-items:center;border-top:1px solid #d3d1c7;padding-top:7px}
+#clipState{margin-right:auto;font-size:12px}
+#rec button{margin:0;min-width:62px;padding:0 9px;height:26px}
+#rec [hidden]{display:none}

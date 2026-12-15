@@ -114,7 +114,7 @@ const gemini = (() => {
 })();
 
 // Convert incremental output transcripts to the full revisions expected by
-// CaptionWindow. Translated audio is discarded so the original remains audible.
+// CaptionWindow. VoiceMixer separately handles returned audio.
 class LiveText {
   constructor(publish) {
     this.publish = publish;

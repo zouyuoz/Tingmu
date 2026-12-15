@@ -4,7 +4,7 @@
 <title>聽幕</title>
 <link rel="stylesheet" href="popup.css">
 <main>
-  <header><img src="monitor.svg" width="16" height="16" alt=""><h1>聽幕</h1>
+  <header><img src="monitor.svg" width="16" height="16" alt=""><h1>聽幕 · 譯音實驗版</h1>
   <span class="tag" id="tag">繁中字幕</span><input type="button" id="closeCard" aria-label="關閉小卡" title="關閉" value=""></header>
   <nav role="tablist" aria-label="聽幕設定">
     <button role="tab" id="tab-style" aria-controls="style" aria-selected="true" tabindex="0">字幕設定</button>
@@ -34,6 +34,16 @@
     <span>語者辨識 <span class="beta">Beta</span></span>
     <input id="speakerColors" type="checkbox" role="switch" aria-label="語者辨識 Beta，依語者分色">
   </label>
+  </fieldset>
+  <fieldset id="mixBox"><legend>即時混音</legend>
+    <div class="slider">
+      <label for="mix">原音</label>
+      <input id="mix" type="range" min="0" max="100" step="5" value="0" aria-label="譯音比例">
+      <label for="mix">譯音</label>
+    </div>
+    <output id="mixText" for="mix"></output>
+    <div id="rec"><span id="clipState"></span><button id="record">錄製譯音</button>
+    <a id="wav" hidden download="聽幕譯音.wav">下載 WAV</a><button id="clearClip" hidden>清除</button></div>
   </fieldset>
   </section>
   <section role="tabpanel" id="termsPane" aria-labelledby="tab-termsPane" hidden>
@@ -79,5 +89,6 @@
 <script src="key-store.js"></script>
 <script src="appearance.js"></script>
 <script src="popup.js"></script>
+<script src="mix-ui.js"></script>
 </html>
 

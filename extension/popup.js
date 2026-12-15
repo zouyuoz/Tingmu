@@ -104,6 +104,7 @@ function render(s = {}) {
   $('status').textContent = s.message || '';
   $('status').className = s.message ? 'error' : '';
   settings();
+  document.dispatchEvent(new Event('sessionchange'));
 }
 async function init() {
   const local = await chrome.storage.local.get({terms:'',targetLanguage:'zh-Hant',...captionAppearance.defaults});
@@ -197,7 +198,7 @@ function selectTab(selected) {
     $(tab.getAttribute('aria-controls')).hidden = !current;
   }
   selected.focus();
-  if (!$('style').hidden) previewAppearance();
+  if (!$('style').hidden) {previewAppearance();document.dispatchEvent(new Event('layoutmix'));}
 }
 tabs.forEach((tab,i)=>{
   tab.onclick=()=>selectTab(tab);

@@ -15,6 +15,8 @@ function close() {
   s.text.reset();
   if (s.node) s.node.port.onmessage = null;
   s.stream?.getTracks().forEach(track => track.stop());
+  s.mixer?.flush();
+  clip.finish();
   s.monitor?.close();
   s.ctx?.close();
 }
@@ -29,7 +31,7 @@ async function capture(m, s) {
     });
     s.stream.getAudioTracks()[0].onended = () => fail(s, '分頁已停止播放。');
     s.monitor = new AudioContext();
-    s.monitor.createMediaStreamSource(s.stream).connect(s.monitor.destination);
+    s.mixer=new VoiceMixer(s.monitor,s.monitor.createMediaStreamSource(s.stream),m.mix);
     await s.monitor.resume();
     s.ctx = new AudioContext({sampleRate:16000});
     await s.ctx.audioWorklet.addModule('pcm.js');
@@ -57,7 +59,11 @@ function open(s) {
       s.queue.length = 0;
       notify(s, 'ready');
     },
-    content: data => s.text.accept(data),
+    content(data) {
+      if(active!==s)return;
+      s.text.accept(data);
+      s.mixer?.accept(data);
+    },
     end(code) {
       if (active !== s) return;
       const now = performance.now();
@@ -130,16 +136,25 @@ async function start(m) {
   }
 }
 chrome.runtime.onMessage.addListener((m, sender, reply) => {
+  if(m.target==='clip' && sender.url===chrome.runtime.getURL('popup.html')){
+    if(m.cmd==='record' && active?.mixer && !clip.size)clip.start();
+    if(m.cmd==='finish')clip.finish();
+    if(m.cmd==='clear')clip.clear();
+    reply({recording:clip.recording,url:clip.url,seconds:clip.size/(2*clip.rate)||0});
+    return;
+  }
   if (m.target !== 'off' || sender.url !== chrome.runtime.getURL('worker.js')) return;
   if (m.cmd === 'start') {
     start(m).then(reply);
     return true;
   }
   if (m.cmd === 'stop') close();
+  if(m.cmd==='mix' && active && m.sid===active.sid)active.mixer?.set(m.mix);
   if (m.cmd === 'speakerColors' && active && m.sid === active.sid)
     speakerMode(active, m.enabled === true);
   if (m.cmd === 'reset' && active && m.epoch > active.epoch) {
     active.epoch = m.epoch;
+    active.mixer?.flush();
     active.text.reset();
     active.speakers?.reset();
     active.queue.length = 0;
