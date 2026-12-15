@@ -1,0 +1,177 @@
+// Audio clock in milliseconds, based on the original 16 kHz capture.
+// Live Translate has no word times, so anchor each cue to its first text arrival.
+class SpeakerTimeline {
+  constructor() {
+    this.frames = [];
+    this.smooth = new Float32Array(8);
+    this.on = new Uint8Array(8);
+    this.streak = new Uint8Array(8);
+  }
+  add(at, probs) {
+    // Don't smooth across missing audio after a GPU backlog.
+    const last=this.frames.at(-1);
+    if (last && at-last.at>30) {
+      this.on.fill(0);
+      this.streak.fill(0);
+      this.smooth.fill(0);
+    }
+    for (let i=0;i<probs.length;i+=8) {
+      const row = {at:at+i/8*10, mask:0};
+      for (let k=0;k<8;k++) {
+        const q = this.smooth[k] = .7*this.smooth[k]+.3*probs[i+k];
+        const active = this.on[k];
+        const n = active ? 8 : 4;
+        if (active ? q<.35 : q>=.60) this.streak[k]++;
+        else this.streak[k]=0;
+        if (this.streak[k]===n) {
+          this.on[k]=1-active;
+          this.streak[k]=0;
+          for (let j=1;j<n;j++) {
+            const prev=this.frames.at(-j);
+            if (this.on[k]) prev.mask|=1<<k;
+            else prev.mask&=~(1<<k);
+          }
+        }
+        if (this.on[k]) row.mask|=1<<k;
+      }
+      this.frames.push(row);
+    }
+    if (this.frames.length>3000) this.frames.splice(0,this.frames.length-3000);
+  }
+  speaker(arrival) {
+    const center=arrival-1850;
+    const rows=this.frames, last=rows.at(-1);
+    if (!last || last.at<center-100) return null;
+    // Translation lag varies. Find a sustained, isolated speech onset near
+    // the expected source time, including onsets after a pause. Never pick
+    // a new speaker simply because it is the most recent active channel.
+    let anchor=null, distance=Infinity, ambiguous=false;
+    for (let i=rows.length-1;i>=0 && rows[i].at>=center-440;i--) {
+      const {at,mask}=rows[i];
+      if (at>center+850 || !mask || (mask & (mask-1)) || rows[i-1]?.mask===mask) continue;
+      const gap=i && at-rows[i-1].at>30;
+      if (gap) continue;
+      let quiet=0;
+      for (let j=i-1;j>=0 && !rows[j].mask && quiet<18;j--) quiet++;
+      if (i && quiet<18 && Math.abs(at-center)>280) continue;
+      let stable=0;
+      for (let j=i;j<rows.length && j<i+16 && rows[j].at-at<160;j++)
+        if (rows[j].mask===mask) stable++;
+      if (stable<12) continue;
+      const d=Math.abs(at-center);
+      if (anchor && anchor.mask!==mask && Math.abs(distance-d)<150) ambiguous=true;
+      if (d<distance) {anchor=rows[i];distance=d}
+    }
+    if (ambiguous) return null;
+    // For continuation, require activity beyond the estimated phrase start.
+    // A previous turn followed by silence must not lend its color to a fast reply.
+    const start=anchor ? anchor.at : center-120;
+    const end=anchor ? anchor.at+380 : center+480;
+    const votes=new Uint16Array(8);
+    let count=0,mixed=0,latest=-Infinity;
+    for (let i=rows.length-1;i>=0;i--) {
+      const {at,mask}=rows[i];
+      if (at<start) break;
+      if (!mask || at>end) continue;
+      latest=Math.max(latest,at);
+      count++;
+      if (mask & (mask-1)) mixed++;
+      else votes[31-Math.clz32(mask)]++;
+    }
+    if (!anchor && latest<center+240) return null;
+    const best=Math.max(...votes);
+    const winner=votes.indexOf(best);
+    if (anchor && anchor.mask!==(1<<winner)) return null;
+    return best>=12 && best>=count*.78 && mixed<=count*.15 ? winner : null;
+  }
+}
+
+class LocalSpeakers {
+  constructor(paint) {
+    this.paint=paint;
+    this.run=0;
+    this.reset();
+    this.worker=new Worker('diar/infer.js');
+    this.worker.onerror=()=>this.stop();
+    this.worker.onmessageerror=()=>this.stop();
+    this.worker.onmessage=({data:m})=>{
+      if (!this.worker) return;
+      if (m.type==='failed') return this.stop();
+      clearTimeout(this.watch);
+      if (m.type==='ready') { this.ready=true; this.pump(); return; }
+      this.busy=false;
+      if (m.run===this.run) {
+        this.timeline.add(m.at,m.probs);
+        for (const [seq,cue] of this.cues) {
+          if (cue.speaker!=null || performance.now()-cue.at>650) continue;
+          cue.speaker=this.timeline.speaker(cue.at);
+          if (cue.speaker!=null) this.paint(seq,cue.speaker);
+        }
+      }
+      this.pump();
+    };
+    this.watch=setTimeout(()=>this.stop(),120000);
+  }
+  reset() {
+    this.run++;
+    this.timeline=new SpeakerTimeline();
+    this.cues=new Map();
+    this.buffer=new Int16Array(32768);
+    this.used=0;
+    this.first=true;
+    this.last=0;
+  }
+  stop() {
+    clearTimeout(this.watch);
+    this.worker?.terminate();
+    this.worker=null;
+    this.ready=false;
+    this.reset();
+  }
+  cue(seq) {
+    if (!this.worker) return null;
+    if (!this.cues.has(seq)) {
+      const at=performance.now();
+      this.cues.set(seq,{at,speaker:this.timeline.speaker(at)});
+      if (this.cues.size>8) this.cues.delete(this.cues.keys().next().value);
+    }
+    return this.cues.get(seq).speaker;
+  }
+  feed(data,now=performance.now()) {
+    if (!this.worker) return;
+    const pcm=new Int16Array(data);
+    if (this.last && now-this.last>500) this.reset();
+    this.last=now;
+    if (!this.used) this.at=now-pcm.length/16;
+    // Keep a short rolling pre-roll during initialization. Once streaming,
+    // skip obsolete steps under pressure rather than resetting AOSC.
+    if (!this.ready && this.used>=24576) {
+      this.buffer.copyWithin(0,512,this.used);
+      this.used-=512;
+      this.at+=32;
+    } else if (this.ready && this.used>=24576) {
+      this.buffer.copyWithin(0,7680,this.used);
+      this.used-=7680;
+      this.at+=480;
+    }
+    this.buffer.set(pcm,this.used);
+    this.used+=pcm.length;
+    this.pump();
+  }
+  pump() {
+    const size=this.first?10280:10640;
+    if (!this.ready || this.busy || this.used<size) return;
+    const pcm=this.buffer.slice(0,size);
+    this.busy=true;
+    this.watch=setTimeout(()=>this.stop(),8000);
+    try {
+      this.worker.postMessage({run:this.run,first:this.first,at:this.at,pcm},[pcm.buffer]);
+    } catch { this.stop(); return; }
+    // Keep the half-FFT left context for every uncentered window.
+    const shift=this.first?7680-256:7680;
+    this.buffer.copyWithin(0,shift,this.used);
+    this.used-=shift;
+    this.at+=480;
+    this.first=false;
+  }
+}

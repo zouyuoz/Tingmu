@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="zh-Hant">
+<meta charset="utf-8">
+<title>聽幕</title>
+<link rel="stylesheet" href="popup.css">
+<main>
+  <header><img src="monitor.svg" width="16" height="16" alt=""><h1>聽幕</h1>
+  <span class="tag" id="tag">繁中字幕</span><input type="button" id="closeCard" aria-label="關閉小卡" title="關閉" value=""></header>
+  <nav role="tablist" aria-label="聽幕設定">
+    <button role="tab" id="tab-style" aria-controls="style" aria-selected="true" tabindex="0">字幕設定</button>
+    <button role="tab" id="tab-termsPane" aria-controls="termsPane" aria-selected="false" tabindex="-1">自訂詞庫</button>
+    <button role="tab" id="tab-language" aria-controls="language" aria-selected="false" tabindex="-1">翻譯語言</button>
+    <button role="tab" id="tab-api" aria-controls="api" aria-selected="false" tabindex="-1">API 串接</button>
+    <button role="tab" id="tab-about" aria-controls="about" aria-selected="false" tabindex="-1">關於</button>
+  </nav>
+  <section role="tabpanel" id="style" aria-labelledby="tab-style">
+  <fieldset><legend>字幕外觀</legend><div id="preview"><span id="sample">今天想吃什麼？</span></div>
+  <div class="slider">
+    <label for="fontScale">大小</label>
+    <output id="fontScaleValue" for="fontScale">100%</output>
+    <input id="fontScale" type="range" min="0" max="10" step="1" value="5">
+  </div>
+  <div class="slider">
+    <label for="backgroundAlpha" title="背景不透明度">背景</label>
+    <output id="backgroundAlphaValue" for="backgroundAlpha">75%</output>
+    <input id="backgroundAlpha" type="range" min="0" max="100" step="25" value="75">
+  </div>
+  <div class="slider">
+    <label for="fontWeight">字重</label>
+    <output id="fontWeightValue" for="fontWeight">700</output>
+    <input id="fontWeight" type="range" min="300" max="900" step="100" value="700">
+  </div>
+  <label class="row" for="speakerColors">
+    <span>語者辨識 <span class="beta">Beta</span></span>
+    <input id="speakerColors" type="checkbox" role="switch" aria-label="語者辨識 Beta，依語者分色">
+  </label>
+  </fieldset>
+  </section>
+  <section role="tabpanel" id="termsPane" aria-labelledby="tab-termsPane" hidden>
+    <fieldset><legend>專有名詞</legend>
+    <small id="count"></small>
+    <label for="terms">每行一組「原文 = 譯名」，最多 40 組</label>
+    <textarea id="terms" rows="6" placeholder="엔믹스 = NMIXX&#10;해원 = 海嫄" spellcheck="false"></textarea>
+    <div id="saved"></div>
+    </fieldset>
+  </section>
+  <section role="tabpanel" id="language" aria-labelledby="tab-language" hidden>
+    <fieldset><legend>語言設定</legend>
+      <p>原音語言　自動辨識</p>
+      <label for="target">翻譯成</label>
+      <select id="target">
+        <option value="zh-Hant">繁體中文（台灣）</option>
+        <option value="zh-Hans">簡體中文</option>
+        <option value="en">英文</option>
+        <option value="ja">日文</option>
+        <option value="ko">韓文</option>
+      </select>
+      <p>變更會在下次啟動字幕時生效。詞庫中的指定譯名也會一起套用。</p>
+    </fieldset>
+  </section>
+  <section role="tabpanel" id="api" aria-labelledby="tab-api" hidden>
+    <fieldset><legend>翻譯服務</legend>
+      <p>Google Gemini 4 Live Translate</p>
+      <p>金鑰狀態　<strong id="keyState">讀取中…</strong></p>
+      <p>金鑰保存在這個 Chrome 使用者設定檔。請到獨立設定頁驗證、更換或移除。</p>
+      <button id="manage">管理金鑰…</button>
+    </fieldset>
+  </section>
+  <section role="tabpanel" id="about" aria-labelledby="tab-about" hidden>
+    <fieldset><legend>關於聽幕</legend>
+      <p><img src="monitor.svg" width="16" height="16" alt="">　<strong>聽幕　<span id="version"></span></strong></p>
+      <p>為 YouTube 影片與直播提供即時翻譯字幕。</p>
+      <p>啟動後會將分頁原音與詞庫傳給 Google。語者辨識由本機 WebGPU 執行，使用 Nemotron 3 Diarization。</p>
+    </fieldset>
+  </section>
+  <p role="status" id="status"></p>
+  <button id="toggle" disabled>啟動字幕</button>
+</main>
+<script src="key-store.js"></script>
+<script src="appearance.js"></script>
+<script src="popup.js"></script>
+</html>
+

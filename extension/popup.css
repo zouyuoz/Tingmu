@@ -1,0 +1,56 @@
+*{box-sizing:border-box}
+:root{--card-width:374px;--panel-height:257px;--tab-size:13px;--accent:#ff9c26}
+body{width:var(--card-width);margin:0;color:#151515;background:#0756d8;font:13px/1.55 "MingLiU","細明體",monospace}
+main{background:#ece9d8;margin:0 3px 3px;padding:0 11px 11px;box-shadow:0 0 0 1px #003bad}
+header{display:flex;align-items:center;height:29px;margin:0 -14px 10px;padding:0 5px 0 8px;color:white;background:linear-gradient(#468df9,#126afa 12%,#0055e7 35%,#0052d5 78%,#1666ed 90%,#0336aa);box-shadow:inset 0 1px #92c5ff;text-shadow:1px 1px #003581}
+h1{font-size:13px;margin:0 6px;font-weight:bold}
+.tag{font-size:12px}
+.tag:before{content:"– ";color:#b8dfff}
+#closeCard{margin-left:auto;width:20px;height:20px;color:white;border:1px solid white;border-radius:4px;font:inherit;padding:0 0 2px;cursor:pointer;background:linear-gradient(135deg,#ffae92,#e94620 54%,#c32b0b);box-shadow:inset 1px 1px 2px #ffd9c4,1px 1px 2px #00349c}
+#closeCard:hover{filter:brightness(1.18)}
+fieldset{min-width:0;margin:0;padding:8px 11px 7px;border:1px solid #b9b8aa;border-radius:4px;box-shadow:1px 1px white}
+legend{color:#0046af;padding:0 5px}
+#preview{display:grid;place-items:center;height:78px;margin-bottom:6px;border:1px solid #708295;box-shadow:1px 1px white,inset 1px 1px 2px #1236;background:url(hills.svg) center/cover}
+#sample{padding:1px 6px;color:white;text-shadow:0 1px 2px black}
+.slider{display:grid;grid-template-columns:32px 43px 1fr;align-items:center;min-height:29px}
+output{font-size:12px;color:#304b78}
+input[type=range]{appearance:none;width:100%;height:28px;margin:0;cursor:pointer;--steps:4;background:transparent}
+#fontScale{--steps:10}#fontWeight{--steps:6}
+input[type=range]::-webkit-slider-runnable-track{height:4px;border:1px solid;border-color:#84837d white white #84837d;background:#d6d3c7;box-shadow:inset 0 1px #aaa99d}
+input[type=range]::-webkit-slider-thumb{appearance:none;width:11px;height:21px;margin-top:-9px;background:transparent}
+
+.row{display:flex;align-items:center;gap:7px;cursor:pointer;padding:8px 0 2px}
+input[role=switch]{order:-1;appearance:none;margin:0;width:15px;height:15px;border-radius:50%;border:1px solid #255285;background:linear-gradient(135deg,#c8d5df,white 65%);box-shadow:inset 0 0 0 1px white;cursor:pointer}
+input[role=switch]:checked:after{display:block;content:"";width:9px;height:9px;margin:2.5px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#79d36a,#279030 56%,#106019)}
+.beta{color:#125bba;font:inherit;margin-left:3px}
+
+small{float:right}small,#termsPane label,#saved{font-size:12px;color:#585749}
+textarea{width:100%;display:block;margin:5px 0;padding:6px;font:inherit;border:1px solid #7f9db9;resize:vertical}
+#saved{margin-bottom:8px}
+#status{margin:0 4px 9px}#status:empty{display:none}.error,#saved.error{color:#ac2200}
+button{display:block;margin:0 0 0 auto;min-width:104px;height:29px;font:inherit;color:#111;border:1px solid #003c74;border-radius:4px;background:linear-gradient(white,#f6f5f1 50%,#deddd2);box-shadow:inset 0 0 0 2px #95c8f8;cursor:pointer}
+button:hover{box-shadow:inset 0 0 0 2px #f7bd58}button:active{background:#d6d3c7}button:disabled{color:#888}
+:focus-visible{outline:1px dotted black;outline-offset:2px}
+
+header img{image-rendering:pixelated}
+
+#closeCard{background-image:url(close.svg),linear-gradient(135deg,#ffae92,#e94620 54%,#c32b0b);background-repeat:no-repeat;background-position:center;image-rendering:pixelated}
+.beta{font-size:11px}
+.slider{position:relative}
+.slider canvas{position:absolute;pointer-events:none;image-rendering:pixelated}
+fieldset{background:linear-gradient(#fbfbfd,#f5f4ee)}
+legend{font-size:13px;color:#0046d5}
+body{font-kerning:none;text-rendering:optimizeSpeed}
+
+/* XP property sheet */
+nav{display:flex;align-items:flex-end;height:26px;padding:0}
+nav button[role=tab]{flex:0 0 auto;min-width:0;margin:0;padding:0 5px;height:23px;font-size:var(--tab-size);white-space:nowrap;border:1px solid #919b9c;border-bottom:0;border-radius:4px 4px 0 0;box-shadow:inset 1px 1px white;background:linear-gradient(white,#efeee7 75%,#d9d8cc)}
+nav button[role=tab]+button{margin-left:-1px}
+nav button[role=tab]:is(:hover,[aria-selected=true]){box-shadow:inset 0 3px var(--accent)}
+nav button[role=tab][aria-selected=true]{position:relative;z-index:1;background:#fbfbfd;height:27px;margin-bottom:-1px;padding-block:3px 1px}
+section{background:linear-gradient(#fbfbfd,#f5f4ee);border:1px solid #919b9c;padding:9px 10px 11px;min-height:var(--panel-height);box-shadow:1px 1px 2px #0002;margin-bottom:10px}
+section fieldset{background:transparent}
+section p{margin:10px 0}
+select{font:inherit;display:block;margin:4px 0 14px;width:100%;padding:3px;border:1px solid #7f9db9}
+#about img{vertical-align:middle}
+

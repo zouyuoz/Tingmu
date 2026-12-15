@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="zh-Hant">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>聽幕 · 連線設定</title>
+<link rel="stylesheet" href="options.css">
+<main>
+  <header>
+    <svg width="35" height="35" viewBox="0 0 32 32" aria-hidden="true">
+      <rect width="32" height="32" rx="9" fill="#135849"/>
+      <path d="M7 14v4m4-8v12m5-16v16m5-12v7m4-5v5m-6 6h6" stroke="#b9f1cf" stroke-width="2.2" stroke-linecap="round"/>
+    </svg>聽幕
+    <span id="badge">尚未設定</span>
+  </header>
+  <h1>連接 Gemini 4 Live Translate</h1>
+  <p>啟動字幕後，聽幕會直接將目前 YouTube 分頁的音訊和自訂詞庫傳給 Google，保留原音並顯示繁中字幕。</p>
+  <form>
+    <div class="row">
+      <label for="key">Gemini API 金鑰</label>
+      <a href="https://aistudio.google.com/api-keys" target="_blank" rel="noopener noreferrer">Google AI Studio ↗</a>
+    </div>
+    <input type="password" id="key" placeholder="貼上 API 金鑰" autocomplete="off" autocapitalize="off" spellcheck="false" required maxlength="512">
+    <small>只儲存在這個 Chrome 使用者設定檔，不會同步。驗證時不傳送音訊。</small>
+    <p id="message" role="status"></p>
+    <div class="row">
+      <button type="submit" id="save" disabled>驗證並儲存</button>
+      <button type="button" id="remove" hidden>移除本機金鑰</button>
+    </div>
+  </form>
+  <footer>使用量與費用依 Google 專案方案而定。<a href="https://aistudio.google.com/docs/pricing#gemini-4-live-translate" target="_blank" rel="noopener noreferrer">查看定價</a></footer>
+</main>
+<script src="key-store.js"></script>
+<script src="gemini.js"></script>
+<script src="options.js"></script>
+</html>
