@@ -40,7 +40,7 @@
     const frame = container.getBoundingClientRect();
     if (!frame.width || !frame.height) return;
     const base = Math.max(16, Math.min(64, frame.width * 0.028));
-    host.style.fontSize = base * captionAppearance.clamp(appearance.fontScale) / 100 + 'px';
+    host.style.fontSize = base * captionAppearance.multiplier(appearance.fontScale) + 'px';
     const bar = container.querySelector('.ytp-chrome-bottom');
     if (bar !== controls) {
       if (controls) observer?.unobserve(controls);

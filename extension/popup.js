@@ -62,7 +62,7 @@ function previewAppearance() {
     $(id + 'Value').value = value;
     appearance[id] = number;
   }
-  $('sample').style.fontSize = 18 * appearance.fontScale / 100 + 'px';
+  $('sample').style.fontSize = 18 * captionAppearance.multiplier(appearance.fontScale) + 'px';
   captionAppearance.apply($('sample'), appearance);
   return appearance;
 }
