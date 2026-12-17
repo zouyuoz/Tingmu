@@ -37,10 +37,14 @@
   </fieldset>
   </section>
   <section role="tabpanel" id="termsPane" aria-labelledby="tab-termsPane" hidden>
-    <fieldset><legend>專有名詞</legend>
+    <fieldset><legend><label for="members">成員名稱</label></legend>
+    <div class="hint">逗號或換行分人，別名用 / 分隔，顯示首個名字</div>
+    <textarea id="members" rows="3" placeholder="Alex, Jamie / Jay / J" spellcheck="false"></textarea>
+    </fieldset>
+    <fieldset><legend><label for="terms">自訂翻譯</label></legend>
     <small id="count"></small>
-    <label for="terms">每行一組「原文 = 譯名」，最多 40 組</label>
-    <textarea id="terms" rows="6" placeholder="엔믹스 = NMIXX&#10;해원 = 海嫄" spellcheck="false"></textarea>
+    <div class="hint">每行一組「原文 = 譯名」</div>
+    <textarea id="terms" rows="3" placeholder="팬미팅 = 粉絲見面會" spellcheck="false"></textarea>
     <div id="saved"></div>
     </fieldset>
   </section>

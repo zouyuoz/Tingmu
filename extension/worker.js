@@ -16,7 +16,7 @@ async function stop(state, message = '') {
   }
   await status({message});
 }
-async function start({tab, terms}) {
+async function start({tab, terms, members}) {
   const info = await chrome.tabs.get(tab);
   if (!info.active || !/^https:\/\/www\.youtube\.com\/(watch\?|live\/)/.test(info.url || ''))
     throw Error('請先開啟 YouTube 影片或直播。');
@@ -33,7 +33,7 @@ async function start({tab, terms}) {
   await status({active: true, tab, sid});
   if (!(await page(tab, 'start'))) throw Error('播放器已變更，請重試。');
   const {speakerColors,targetLanguage} = await chrome.storage.local.get({speakerColors:false,targetLanguage:'zh-Hant'});
-  const reply = await off('start', {streamId, terms, sid, speakerColors, targetLanguage});
+  const reply = await off('start', {streamId, terms, members, sid, speakerColors, targetLanguage});
   if (!reply?.ok) throw Error(reply?.error || '音訊初始化失敗。');
 }
 async function route(m, sender) {

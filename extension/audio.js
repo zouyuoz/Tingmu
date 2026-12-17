@@ -49,7 +49,7 @@ function schedule(s, delay) {
 function open(s) {
   if (active !== s) return;
   s.connection = gemini.connect(s.key, s.terms, {
-    target:s.target,
+    target:s.target, members:s.members,
     ready() {
       s.ready = s.started = true;
       s.lastAudio = performance.now();
@@ -90,7 +90,7 @@ function speakerMode(s, enabled) {
 async function start(m) {
   close();
   const s = active = {
-    sid:m.sid, target:m.targetLanguage, terms:m.terms, epoch:0, ready:false, lastRetry:-Infinity,
+    sid:m.sid, target:m.targetLanguage, terms:m.terms, members:m.members, epoch:0, ready:false, lastRetry:-Infinity,
     frame:new Uint8Array(3072), used:0, queue:[]
   };
   s.text = new LiveText(msg => notify(s, 'caption', {payload:{

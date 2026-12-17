@@ -1,0 +1,105 @@
+"""Real MV3 settings and worker lifecycle, with no live capture or Google calls."""
+from pathlib import Path
+import os, tempfile, shutil
+from playwright.sync_api import sync_playwright
+
+base=Path(__file__).resolve().parents[1]
+work=Path(os.environ.get('TINGMU_TEST_OUTPUT',base/'.test-output'))
+work.mkdir(exist_ok=True)
+with tempfile.TemporaryDirectory(dir=work,ignore_cleanup_errors=True) as tmp,sync_playwright() as pw:
+    ext=Path(tmp)/'extension'
+    ext.mkdir()
+    for f in (base/'extension').iterdir():
+        if f.is_file():shutil.copy2(f,ext)
+        elif f.name=='diar':shutil.copytree(f,ext/f.name,copy_function=os.link)
+    with (ext/'audio.html').open('a') as f:
+        f.write('<script src="fixture.js"></script>')
+    (ext/'fixture.js').write_text("""
+    let workers=0,stopped=0,opens=0,closes=0,frames=0;
+    const Native=Worker;
+    window.Worker=class extends Native {
+      constructor(...args){super(...args);workers++}
+      terminate(){stopped++;return super.terminate()}
+    };
+    keyStore.read=async()=> 'fixture';
+    capture=async(m,s)=>{s.node={port:{}}};
+    gemini.connect=(k,t,h)=>{
+      if (h.members?.[0]?.[1] !== 'Jay') throw Error('missing aliases');
+      opens++;h.ready();
+      return {close(){closes++},send(){frames++}};
+    };
+    chrome.runtime.onMessage.addListener((m,_,reply)=>{
+      if(m.probe){
+        for(let i=0;i<3;i++)active.node.port.onmessage({data:new ArrayBuffer(1024)});
+        reply([workers,stopped,opens,closes,frames,!!active.speakers]);
+      }
+    });
+    """)
+    ctx=pw.chromium.launch_persistent_context(Path(tmp)/'profile',channel='chromium',headless=True,
+        args=['--enable-gpu','--disable-extensions-except='+str(ext),'--load-extension='+str(ext)])
+    sw=ctx.service_workers[0] if ctx.service_workers else ctx.wait_for_event('serviceworker')
+    p=ctx.new_page()
+    p.goto(sw.url.replace('worker.js','popup.html'))
+    p.locator('#toggle:enabled').wait_for()
+    p.locator('#tab-termsPane').click()
+    p.locator('#members').fill('Alex, Jamie / Jay / J，Kim Min\nTaylor')
+    p.locator('#terms').fill('팬미팅 = 粉絲見面會')
+    assert p.evaluate('memberList()')==[['Alex'],['Jamie','Jay','J'],['Kim Min'],['Taylor']]
+    assert p.evaluate('glossary()')=={'팬미팅':'粉絲見面會'}
+    p.reload()
+    p.locator('#toggle:enabled').wait_for()
+    p.locator('#tab-termsPane').click()
+    assert p.locator('#members').input_value().startswith('Alex, Jamie / Jay')
+    assert p.locator('#terms').input_value()=='팬미팅 = 粉絲見面會'
+    p.locator('body').screenshot(path=work/'members.png')
+    p.locator('#members').fill('Alex / Jo, Jamie / jo')
+    assert '重複' in p.locator('#saved').inner_text()
+    p.locator('#members').fill('')
+    p.locator('#terms').fill('')
+    p.locator('#tab-style').click()
+    assert p.locator('input[type=range]').count()==3
+    assert p.locator('#speakerColors').is_checked()==False
+    assert p.locator('#fontWeight').input_value()=='700'
+    p.evaluate("chrome.storage.local.set({bold:false})")
+    p.reload()
+    p.locator('#toggle:enabled').wait_for()
+    assert p.locator('#fontWeight').input_value()=='400'
+    for field,key in [('fontWeight','End'),('fontScale','End'),('backgroundAlpha','Home')]:
+        p.locator('#'+field).press(key)
+    p.wait_for_timeout(100)
+    p.reload()
+    p.locator('#toggle:enabled').wait_for()
+    assert p.evaluate("""()=>{
+      const s=getComputedStyle(document.querySelector('#sample'));
+      return [s.fontWeight,Math.round(parseFloat(s.fontSize)*100),s.backgroundColor,document.body.scrollWidth]
+    }""")==['900',2546,'rgba(0, 0, 0, 0)',374]
+    for field,key in [('fontWeight','ArrowLeft'),('fontWeight','ArrowLeft'),('fontScale','Home'),
+                      *[('fontScale','ArrowRight')]*3,('backgroundAlpha','End'),('backgroundAlpha','ArrowLeft')]:
+        p.locator('#'+field).press(key)
+    sw.evaluate("""async()=>{
+      await chrome.offscreen.createDocument({url:'audio.html',reasons:['USER_MEDIA','WORKERS'],justification:'Local switch test'});
+      const state={active:true,sid:'test',ready:true,tab:12345};
+      await chrome.storage.session.set({state});
+      const r=await chrome.runtime.sendMessage({target:'off',cmd:'start',sid:'test',members:[['Jamie','Jay']],terms:{},speakerColors:false});
+      if(!r.ok)throw Error('start failed');
+    }""")
+    def probe():
+        p.wait_for_timeout(170)
+        return p.evaluate("chrome.runtime.sendMessage({probe:true})")
+    assert probe()==[0,0,1,0,1,False]
+    for tab in ['termsPane','language','api','about','style']:
+        p.locator('#tab-'+tab).click()
+        assert p.locator('#'+tab).is_visible()
+        assert p.locator('section:visible').count()==1
+    p.locator('#speakerColors').check()
+    assert probe()==[1,0,1,0,2,True]
+    p.locator('body').screenshot(path=work/'popup-052.png')
+    p.locator('#speakerColors').uncheck()
+    assert probe()==[1,1,1,0,3,False]
+    p.locator('#speakerColors').check()
+    assert probe()==[2,1,1,0,4,True]
+    p.locator('#speakerColors').uncheck()
+    assert probe()==[2,2,1,0,5,False]
+    assert not p.evaluate("chrome.storage.local.get('speakerColors')")['speakerColors']
+    print('Appearance, persistence and OFF/ON/OFF/ON/OFF passed, 1 translation connection, 5 audio frames')
+    ctx.close()

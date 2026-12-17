@@ -1,0 +1,8 @@
+/audio-lab/
+/.test-output/
+__pycache__/
+.env
+.env.*
+/phase*/
+/legacy-*/
+/speaker-balls/
