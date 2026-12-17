@@ -47,7 +47,13 @@ with tempfile.TemporaryDirectory(dir=work,ignore_cleanup_errors=True) as tmp,syn
     common,all_codes=groups.evaluate_all('gs=>gs.map(g=>Array.from(g.children,o=>o.value))')
     assert common==['zh-Hant','zh-Hans','en','ja','ko']
     assert all_codes==sorted(set(all_codes)) and len(all_codes)==79
-    assert p.locator('#target option[value=th]').inner_text()=='ไทย'
+    assert p.locator('#target option[value=th]').text_content()=='th · ไทย'
+    assert p.locator('#target option').evaluate_all("os=>os.every(o=>o.textContent.startsWith(o.value+' · '))")
+    p.locator('#target').click()
+    p.wait_for_timeout(200)
+    assert p.locator('#target').evaluate("s=>getComputedStyle(s,'::picker(select)').maxHeight")=='144px'
+    p.screenshot(path=work/'languages.png',clip=dict(x=0,y=0,width=374,height=425))
+    p.keyboard.press('Escape')
     p.select_option('#target','th')
     p.reload()
     p.locator('#toggle:enabled').wait_for()

@@ -111,7 +111,7 @@ function settings() {
 }
 function render(s = {}) {
   active = !!s.active;
-  $('tag').textContent = active ? (s.ready ? '翻譯中' : s.reconnecting ? '重新連線中' : '連線中') : $('target').selectedOptions[0].textContent;
+  $('tag').textContent = active ? (s.ready ? '翻譯中' : s.reconnecting ? '重新連線中' : '連線中') : translationLanguages[$('target').value][0];
   $('tag').classList.toggle('live', active && s.ready);
   $('toggle').textContent = active ? '停止字幕' : configured ? '啟動字幕' : '開始設定';
   $('toggle').className = active ? 'stop' : '';
@@ -134,7 +134,10 @@ async function init() {
     const group = document.createElement('optgroup');
     group.label = label;
     for (const code of codes) {
-      const option = new Option(translationLanguages[code][0], code);
+      const option = new Option('', code);
+      const prefix = document.createElement('span');
+      prefix.textContent = code;
+      option.append(prefix, ' · ' + translationLanguages[code][0]);
       option.lang = code;
       option.dir = 'auto';
       group.append(option);
@@ -144,7 +147,7 @@ async function init() {
   target.value = Object.hasOwn(translationLanguages,local.targetLanguage) ? local.targetLanguage : 'zh-Hant';
   $('target').onchange = () => {
     chrome.storage.local.set({targetLanguage:$('target').value});
-    if (!active) $('tag').textContent=$('target').selectedOptions[0].textContent;
+    if (!active) $('tag').textContent=translationLanguages[$('target').value][0];
   };
   $('version').textContent='v'+chrome.runtime.getManifest().version;
   $('manage').onclick=()=>chrome.runtime.openOptionsPage();
