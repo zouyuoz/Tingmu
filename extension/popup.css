@@ -53,6 +53,17 @@ nav button[role=tab][aria-selected=true]{position:relative;z-index:1;background:
 section{background:linear-gradient(#fbfbfd,#f5f4ee);border:1px solid #919b9c;padding:9px 10px 11px;min-height:var(--panel-height);box-shadow:1px 1px 2px #0002;margin-bottom:10px}
 section fieldset{background:transparent}
 section p{margin:10px 0}
+@supports (appearance:base-select){
+  #target,#target::picker(select){appearance:base-select}
+  #target{display:flex;align-items:center;background:white;color:#111;height:25px;border-radius:0}
+  #target::picker(select){max-height:144px;overflow-y:auto;overscroll-behavior:contain;
+    width:anchor-size(width);border:1px solid #7f9db9;background:white;color:#111;font:inherit}
+  #target option,#target optgroup::before{min-height:20px;line-height:20px;padding:0 8px}
+  #target option{padding-left:15px;gap:0;white-space:pre}
+  #target option span{width:7ch;flex:none;font-family:monospace}
+  #target option::checkmark{display:none}
+  #target option:is(:checked,:focus,:hover){background:#1967d2;color:white;outline:none}
+}
 select{font:inherit;display:block;margin:4px 0 14px;width:100%;padding:3px;border:1px solid #7f9db9}
 #about img{vertical-align:middle}
 
