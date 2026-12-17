@@ -1,6 +1,6 @@
-# 聽幕 0.5.11 · YouTube 繁中字幕
+# 聽幕 0.5.12 · YouTube 即時翻譯字幕
 
-聽幕在 Chrome 擷取目前選定的 YouTube 分頁音訊，直接連接 Gemini 4 Live Translate。影片保留原音，畫面只顯示繁體中文字幕。無需 DGX、SSH、Start.cmd 或本機推論程式。
+聽幕在 Chrome 擷取目前選定的 YouTube 分頁音訊，直接連接 Gemini 4 Live Translate。影片保留原音，畫面顯示選定語言的字幕。無需 DGX、SSH、Start.cmd 或本機推論程式。
 
 從 GitHub 下載時，請安裝 Git LFS 後使用 git clone，並在專案目錄執行 git lfs pull 取得語者模型。
 
@@ -14,7 +14,7 @@
 
 ## 從舊版更新
 
-1. 停止字幕，在 `chrome://extensions/` 找到「聽幕」，按重新載入，確認版本為 0.5.11。重新整理已開啟的 YouTube 分頁。已有金鑰可直接啟動，不用重新設定。
+1. 停止字幕，在 `chrome://extensions/` 找到「聽幕」，按重新載入，確認版本為 0.5.12。重新整理已開啟的 YouTube 分頁。已有金鑰可直接啟動，不用重新設定。
 2. 重新整理已開啟的 YouTube 分頁。第一次點工具列的聽幕，按「開始設定」。
 3. 在獨立設定頁貼入自己的 Gemini API 金鑰，按「驗證並儲存」。可使用原金鑰或從 [Google AI Studio](https://aistudio.google.com/api-keys) 建立一把。驗證僅測試連線，不傳音訊或自訂詞庫。失敗時原設定不變。
 4. 看到「連線成功」即可回到 YouTube 影片或直播，點聽幕，再按「啟動字幕」。之後只需這一步。若要更換或移除金鑰，右鍵點聽幕圖示，選「選項」。
@@ -57,3 +57,5 @@
 在此目錄執行 `node --test tests/*.cjs`。測試涵蓋字級、權限、設定請求、音訊封包、字串拼接、定稿保留和錯誤處理。
 
 0.5.1 以獨立 Chromium 的未封裝外掛和韓語回放測試。測試用模擬翻譯事件，不會將素材送往 Gemini。詳見 [Phase 4 測試](Phase4.md)。
+
+原音語言自動辨識。「翻譯語言」中的全部語言依 [Google 官方清單](https://aistudio.google.com/docs/live-api/live-translate#supported-languages) 的 BCP-47 代碼排序，以各語言本名顯示。切換後請停止再啟動字幕。

@@ -128,8 +128,20 @@ async function init() {
   $('speakerColors').onchange = () => chrome.storage.local.set({speakerColors:$('speakerColors').checked});
   $('members').value = local.members;
   $('terms').value = local.terms;
-  $('target').value = local.targetLanguage;
-  if (!$('target').value) $('target').selectedIndex=0;
+  const target = $('target');
+  const common = ['zh-Hant','zh-Hans','en','ja','ko'];
+  for (const [label,codes] of [['常用',common],['全部語言',Object.keys(translationLanguages).sort()]]) {
+    const group = document.createElement('optgroup');
+    group.label = label;
+    for (const code of codes) {
+      const option = new Option(translationLanguages[code][0], code);
+      option.lang = code;
+      option.dir = 'auto';
+      group.append(option);
+    }
+    target.append(group);
+  }
+  target.value = Object.hasOwn(translationLanguages,local.targetLanguage) ? local.targetLanguage : 'zh-Hant';
   $('target').onchange = () => {
     chrome.storage.local.set({targetLanguage:$('target').value});
     if (!active) $('tag').textContent=$('target').selectedOptions[0].textContent;

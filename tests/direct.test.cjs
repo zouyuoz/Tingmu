@@ -52,7 +52,7 @@ function fakeBrowser(status = 200) {
       }};
     }
   };
-  const api = vm.runInNewContext(read('gemini.js') + '\n({gemini,LiveText})', mock);
+  const api = vm.runInNewContext((read('languages.js')+'\n'+read('gemini.js')) + '\n({gemini,LiveText})', mock);
   return {...api, requests, sockets};
 }
 
@@ -132,7 +132,7 @@ test('translation deltas preserve drafts, punctuation, separate turns and reset'
 });
 
 test('translated language and prompt follow the same selection',()=>{
-  const setup=vm.runInNewContext(read('gemini.js').replace('return {connect, verify, messages}', 'return {setup}')+'\ngemini.setup');
+  const setup=vm.runInNewContext((read('languages.js')+'\n'+read('gemini.js')).replace('return {connect, verify, messages}', 'return {setup}')+'\ngemini.setup');
   for(const [value,code] of [['ja','ja'],['ko','ko'],['en','en'],['zh-Hans','zh-Hans'],['unknown','zh-Hant']]){
     const cfg=setup({},value);
     assert.equal(cfg.generationConfig.translationConfig.targetLanguageCode,code);
@@ -140,10 +140,21 @@ test('translated language and prompt follow the same selection',()=>{
   }
 });
 test('member names, optional aliases and glossary are generated per session',()=>{
-  const setup=vm.runInNewContext(read('gemini.js').replace('return {connect, verify, messages}', 'return {setup}')+'\ngemini.setup');
+  const setup=vm.runInNewContext((read('languages.js')+'\n'+read('gemini.js')).replace('return {connect, verify, messages}', 'return {setup}')+'\ngemini.setup');
   const prompt=(members,terms={},lang='zh-Hant')=>setup(terms,lang,members).systemInstruction.parts[0].text;
   assert.doesNotMatch(prompt([]),/Members:/);
-  assert.equal(prompt([['Alex'],['Jamie']]),"Translate casual conversation into natural Traditional Chinese as used in Taiwan. Preserve each speaker's tone. Members: Alex, Jamie. Match spoken names by pronunciation and context, accounting for Korean particles and vocatives. Always spell member names exactly as listed in English, never in Chinese. Do not change ordinary words.");
+  assert.match(prompt([['Alex'],['Jamie']]),/Members: Alex, Jamie/);
+  const languages=vm.runInNewContext(read('languages.js')+'\ntranslationLanguages');
+  assert.equal(Object.keys(languages).length,79);
+  for(const [code,[native,target]] of Object.entries(languages)){
+    assert.ok(native);
+    const cfg=setup({},code,[['Alex']]);
+    assert.equal(cfg.generationConfig.translationConfig.targetLanguageCode,code);
+    const instruction=cfg.systemInstruction.parts[0].text;
+    assert.ok(instruction.includes(target+' ('+code+')'));
+    assert.doesNotMatch(instruction,/Korean particles|never in Chinese|listed in English/);
+    if(!code.startsWith('zh')) assert.doesNotMatch(instruction,/Chinese/);
+  }
   const text=prompt([['Jamie','Jay','J']],{fans:'粉絲'});
   assert.match(text,/Members: Jamie\./);
   assert.ok(text.includes(JSON.stringify({name:'Jamie',aliases:['Jay','J']})));

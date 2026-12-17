@@ -19,16 +19,13 @@ const gemini = (() => {
     return 'network';
   }
   function setup(terms, target, members = []) {
-    const languages={'zh-Hant':'Traditional Chinese as used in Taiwan','zh-Hans':'Simplified Chinese',en:'English',ja:'Japanese',ko:'Korean'};
-    const code=Object.hasOwn(languages,target)?target:'zh-Hant';
-    let text = 'Translate casual conversation into natural ' + languages[code] + '. Preserve each speaker\'s tone.';
+    const code = Object.hasOwn(translationLanguages,target) ? target : 'zh-Hant';
+    const language = translationLanguages[code][1];
+    let text = 'Translate speech naturally into ' + language + ' (' + code + '). Identify the spoken language from the audio, including language switches. Preserve each speaker’s tone.';
     if (members.length) {
       const roster = members.map(([name]) => name).join(', ');
-      text += ' Members: ' + roster + '. Match spoken names by pronunciation and context, accounting for Korean particles and vocatives.';
-      text += code.startsWith('zh') && members.every(([name]) => /^[a-zA-Z .’-]+$/.test(name))
-        ? ' Always spell member names exactly as listed in English, never in Chinese.'
-        : ' Always preserve the exact listed spelling of member names in the translated text.';
-      text += ' Do not change ordinary words.';
+      text += ' Members: ' + roster + '. Match spoken names by pronunciation and context, accounting for inflections, particles and forms of address in the spoken language.';
+      text += ' Keep the exact listed spelling and script of each name in the translation. Do not translate or transliterate names. Do not change ordinary words.';
       const aliases = members.filter(group => group.length > 1).map(([name,...aliases]) => ({name,aliases}));
       if (aliases.length) text += ' When context indicates a member, render any spoken alias as its listed name: ' + JSON.stringify(aliases);
     }

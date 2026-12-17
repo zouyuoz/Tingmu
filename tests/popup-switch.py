@@ -41,6 +41,20 @@ with tempfile.TemporaryDirectory(dir=work,ignore_cleanup_errors=True) as tmp,syn
     p=ctx.new_page()
     p.goto(sw.url.replace('worker.js','popup.html'))
     p.locator('#toggle:enabled').wait_for()
+    p.locator('#tab-language').click()
+    groups=p.locator('#target optgroup')
+    assert groups.count()==2
+    common,all_codes=groups.evaluate_all('gs=>gs.map(g=>Array.from(g.children,o=>o.value))')
+    assert common==['zh-Hant','zh-Hans','en','ja','ko']
+    assert all_codes==sorted(set(all_codes)) and len(all_codes)==79
+    assert p.locator('#target option[value=th]').inner_text()=='ไทย'
+    p.select_option('#target','th')
+    p.reload()
+    p.locator('#toggle:enabled').wait_for()
+    assert p.locator('#tag').inner_text()=='ไทย'
+    p.locator('#tab-language').click()
+    assert p.locator('#target').input_value()=='th'
+    p.select_option('#target','zh-Hant')
     p.locator('#tab-termsPane').click()
     p.locator('#members').fill('Alex, Jamie / Jay / J，Kim Min\nTaylor')
     p.locator('#terms').fill('팬미팅 = 粉絲見面會')
