@@ -1,6 +1,6 @@
-# 聽幕 · 譯音實驗版 0.5.10.1
+# 聽幕 · 譯音實驗版 0.5.11.1
 
-這份獨立版本庫的 stable-0.5.10 分支保存原始程式，experiment/live-audio 分支包含實驗。正常版仍在上一層的 extension 資料夾，不需要覆蓋或切換 Git 分支。
+這份獨立版本庫的 stable-0.5.10 分支保存原始程式，experiment/live-audio 分支保留初版混音，experiment/member-aliases 包含新版詞庫。正常版仍在上一層的 extension 資料夾，不需要覆蓋或切換 Git 分支。
 
 1. 停止正常版字幕，到 chrome://extensions/ 暫時停用正常版。不要移除，以保留原有金鑰與設定。
 2. 開啟開發人員模式，載入未封裝項目，選這個資料夾內的 extension。實驗版有獨立的 Chrome 身分，需要另外設定一次金鑰。重新整理 YouTube 後啟動字幕。
@@ -9,3 +9,5 @@
 5. 要回原版，停止實驗版、停用它、重新啟用正常版，再重新整理 YouTube。請避免同時啟動兩版。
 
 與原版使用同一 Gemini 4 Live Translate 請求，沿用音訊輸出與文字轉錄。模型音訊格式參考 [Google 文件](https://aistudio.google.com/docs/live-api/live-translate)。test.py 使用隔離 Chromium 與模擬回傳，驗證混音、切換、跳轉和 WAV 匯出。
+
+成員名稱用逗號或換行分人，別名以 / 分隔，第一項是字幕指定拼法。自訂翻譯依舊每行填一組原文 = 譯名。重新啟動字幕後套用。

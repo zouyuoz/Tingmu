@@ -66,9 +66,22 @@ function previewAppearance() {
   captionAppearance.apply($('sample'), appearance);
   return appearance;
 }
+function memberList() {
+  const seen = new Set();
+  return $('members').value.split(/[,，、\r\n]+/).map(s => s.trim()).filter(Boolean).map(entry => {
+    const names = entry.split(/[/／]/).map(s => s.trim());
+    for (const name of names) {
+      if (!name || name.length > 40 || name.includes('<|')) throw Error('請檢查成員名稱與別名，每個限 40 字。');
+      const key = name.normalize('NFKC').toLowerCase();
+      if (seen.has(key)) throw Error('成員名稱或別名重複，請只填一次。');
+      seen.add(key);
+    }
+    return names;
+  });
+}
 function glossary() {
   const lines = $('terms').value.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
-  $('count').textContent = lines.length + ' 組';
+  $('count').textContent = lines.length + ' / 40';
   if (lines.length > 40) throw Error('最多 40 組。');
   const pairs = lines.map((line, i) => {
     const pair = line.split(/[=＝]/).map(s => s.trim());
@@ -82,6 +95,7 @@ function glossary() {
 }
 function settings() {
   try {
+    memberList();
     glossary();
     $('tab-termsPane').style.color = '';
     $('saved').textContent = active ? '詞庫變更會在下次啟動時套用' : '設定保存在這台電腦';
@@ -107,12 +121,13 @@ function render(s = {}) {
   document.dispatchEvent(new Event('sessionchange'));
 }
 async function init() {
-  const local = await chrome.storage.local.get({terms:'',targetLanguage:'zh-Hant',...captionAppearance.defaults});
+  const local = await chrome.storage.local.get({members:'',terms:'',targetLanguage:'zh-Hant',...captionAppearance.defaults});
   $('backgroundAlpha').value = local.backgroundAlpha;
   $('fontScale').value = captionAppearance.stepFor(local.fontScale);
   $('fontWeight').value = captionAppearance.weight(local);
   $('speakerColors').checked = local.speakerColors;
   $('speakerColors').onchange = () => chrome.storage.local.set({speakerColors:$('speakerColors').checked});
+  $('members').value = local.members;
   $('terms').value = local.terms;
   $('target').value = local.targetLanguage;
   if (!$('target').value) $('target').selectedIndex=0;
@@ -127,9 +142,9 @@ async function init() {
     const appearance = previewAppearance();
     chrome.storage.local.set({[id]:appearance[id]});
   };
-  $('terms').oninput = () => {
+  $('members').oninput = $('terms').oninput = () => {
     settings();
-    chrome.storage.local.set({terms:$('terms').value});
+    chrome.storage.local.set({members:$('members').value,terms:$('terms').value});
   };
   configured = await keyStore.exists();
   $('keyState').textContent = configured ? '已儲存' : '尚未設定';
@@ -145,7 +160,7 @@ async function init() {
       if (active) await send('stop');
       else {
         const [tab] = await chrome.tabs.query({active:true,currentWindow:true});
-        await send('start', {tab:tab.id, terms:glossary()});
+        await send('start', {tab:tab.id, members:memberList(), terms:glossary()});
       }
       busy = false;
       render((await chrome.storage.session.get('state')).state);

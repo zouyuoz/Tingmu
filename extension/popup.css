@@ -24,7 +24,9 @@ input[role=switch]{order:-1;appearance:none;margin:0;width:15px;height:15px;bord
 input[role=switch]:checked:after{display:block;content:"";width:9px;height:9px;margin:2.5px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#79d36a,#279030 56%,#106019)}
 .beta{color:#125bba;font:inherit;margin-left:3px}
 
-small{float:right}small,#termsPane label,#saved{font-size:12px;color:#585749}
+small{float:right}small,#termsPane .hint,#saved{font-size:12px;color:#585749}
+#termsPane fieldset+fieldset{margin-top:7px}
+#termsPane .hint{font-size:12px}
 textarea{width:100%;display:block;margin:5px 0;padding:6px;font:inherit;border:1px solid #7f9db9;resize:vertical}
 #saved{margin-bottom:8px}
 #status{margin:0 4px 9px}#status:empty{display:none}.error,#saved.error{color:#ac2200}

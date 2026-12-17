@@ -18,10 +18,20 @@ const gemini = (() => {
     if ([400,404,1007,1008].includes(status) || /invalid_argument/.test(info)) return 'config';
     return 'network';
   }
-  function setup(terms, target) {
+  function setup(terms, target, members = []) {
     const languages={'zh-Hant':'Traditional Chinese as used in Taiwan','zh-Hans':'Simplified Chinese',en:'English',ja:'Japanese',ko:'Korean'};
     const code=Object.hasOwn(languages,target)?target:'zh-Hant';
     let text = 'Translate casual conversation into natural ' + languages[code] + '. Preserve each speaker\'s tone.';
+    if (members.length) {
+      const roster = members.map(([name]) => name).join(', ');
+      text += ' Members: ' + roster + '. Match spoken names by pronunciation and context, accounting for Korean particles and vocatives.';
+      text += code.startsWith('zh') && members.every(([name]) => /^[a-zA-Z .’-]+$/.test(name))
+        ? ' Always spell member names exactly as listed in English, never in Chinese.'
+        : ' Always preserve the exact listed spelling of member names in the translated text.';
+      text += ' Do not change ordinary words.';
+      const aliases = members.filter(group => group.length > 1).map(([name,...aliases]) => ({name,aliases}));
+      if (aliases.length) text += ' When context indicates a member, render any spoken alias as its listed name: ' + JSON.stringify(aliases);
+    }
     if (Object.keys(terms).length)
       text += ' Use this glossary (original to preferred translation): ' + JSON.stringify(terms);
     return {
@@ -46,7 +56,7 @@ const gemini = (() => {
     if (!response.ok || !data.name) throw failure(data.error?.message, response.status);
     return data.name;
   }
-  function connect(key, terms, {ready, content, end, target}) {
+  function connect(key, terms, {ready, content, end, target, members}) {
     let ws, closed = false, started = false;
     const controller = new AbortController();
     const timeout = setTimeout(() => finish('network'), 22000);
@@ -64,7 +74,7 @@ const gemini = (() => {
     }
     async function open() {
       if (!key) return finish('missing');
-      const config = setup(terms,target);
+      const config = setup(terms,target,members);
       const name = await token(key, config, controller.signal);
       if (closed) return;
       const url = 'wss://' + host + '/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained';

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "聽幕 • 譯音實驗版",
-  "version": "0.5.10.1",
+  "version": "0.5.11.1",
   "minimum_chrome_version": "116",
   "description": "用 Gemini 4 Live Translate 將 YouTube 原音翻譯為繁體中文字幕，並由本機 WebGPU 自動依語者分色。",
   "permissions": [
