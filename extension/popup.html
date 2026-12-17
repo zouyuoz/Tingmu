@@ -5,7 +5,7 @@
 <link rel="stylesheet" href="popup.css">
 <main>
   <header><img src="monitor.svg" width="16" height="16" alt=""><h1>聽幕 · 譯音實驗版</h1>
-  <span class="tag" id="tag">繁中字幕</span><input type="button" id="closeCard" aria-label="關閉小卡" title="關閉" value=""></header>
+  <span class="tag" id="tag">翻譯字幕</span><input type="button" id="closeCard" aria-label="關閉小卡" title="關閉" value=""></header>
   <nav role="tablist" aria-label="聽幕設定">
     <button role="tab" id="tab-style" aria-controls="style" aria-selected="true" tabindex="0">字幕設定</button>
     <button role="tab" id="tab-termsPane" aria-controls="termsPane" aria-selected="false" tabindex="-1">自訂詞庫</button>
@@ -62,13 +62,7 @@
     <fieldset><legend>語言設定</legend>
       <p>原音語言　自動辨識</p>
       <label for="target">翻譯成</label>
-      <select id="target">
-        <option value="zh-Hant">繁體中文（台灣）</option>
-        <option value="zh-Hans">簡體中文</option>
-        <option value="en">英文</option>
-        <option value="ja">日文</option>
-        <option value="ko">韓文</option>
-      </select>
+      <select id="target"></select>
       <p>變更會在下次啟動字幕時生效。詞庫中的指定譯名也會一起套用。</p>
     </fieldset>
   </section>
@@ -92,6 +86,7 @@
 </main>
 <script src="key-store.js"></script>
 <script src="appearance.js"></script>
+<script src="languages.js"></script>
 <script src="popup.js"></script>
 <script src="mix-ui.js"></script>
 </html>

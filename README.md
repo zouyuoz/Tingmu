@@ -1,4 +1,4 @@
-# 聽幕 · 譯音實驗版 0.5.11.1
+# 聽幕 · 譯音實驗版 0.5.12.1
 
 這份獨立版本庫的 stable-0.5.10 分支保存原始程式，experiment/live-audio 分支保留初版混音，experiment/member-aliases 包含新版詞庫。正常版仍在上一層的 extension 資料夾，不需要覆蓋或切換 Git 分支。
 
@@ -11,3 +11,5 @@
 與原版使用同一 Gemini 4 Live Translate 請求，沿用音訊輸出與文字轉錄。模型音訊格式參考 [Google 文件](https://aistudio.google.com/docs/live-api/live-translate)。test.py 使用隔離 Chromium 與模擬回傳，驗證混音、切換、跳轉和 WAV 匯出。
 
 成員名稱用逗號或換行分人，別名以 / 分隔，第一項是字幕指定拼法。自訂翻譯依舊每行填一組原文 = 譯名。重新啟動字幕後套用。
+
+原音語言自動辨識。「翻譯語言」中的全部語言依 [Google 官方清單](https://aistudio.google.com/docs/live-api/live-translate#supported-languages) 的 BCP-47 代碼排序，以各語言本名顯示。切換後請停止再啟動字幕。
