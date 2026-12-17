@@ -1,3 +1,4 @@
+@import url("menu-fonts/fonts.css");
 *{box-sizing:border-box}
 :root{--card-width:374px;--panel-height:257px;--tab-size:13px;--accent:#ff9c26}
 body{width:var(--card-width);margin:0;color:#151515;background:#0756d8;font:13px/1.55 "MingLiU","細明體",monospace}
@@ -53,6 +54,7 @@ nav button[role=tab][aria-selected=true]{position:relative;z-index:1;background:
 section{background:linear-gradient(#fbfbfd,#f5f4ee);border:1px solid #919b9c;padding:9px 10px 11px;min-height:var(--panel-height);box-shadow:1px 1px 2px #0002;margin-bottom:10px}
 section fieldset{background:transparent}
 section p{margin:10px 0}
+#target,#target optgroup,#target option{font-family:"Noto Menu","Noto Sans","Noto Sans TC",sans-serif;font-weight:400;text-rendering:auto;font-kerning:auto}
 @supports (appearance:base-select){
   #target,#target::picker(select){appearance:base-select}
   #target{display:flex;align-items:center;background:white;color:#111;height:25px;border-radius:0}
@@ -60,7 +62,7 @@ section p{margin:10px 0}
     width:anchor-size(width);border:1px solid #7f9db9;background:white;color:#111;font:inherit}
   #target option,#target optgroup::before{min-height:20px;line-height:20px;padding:0 8px}
   #target option{padding-left:15px;gap:0;white-space:pre}
-  #target option span{width:7ch;flex:none;font-family:monospace}
+  #target option span{width:4.5em;flex:none;font:inherit}
   #target option::checkmark{display:none}
   #target option:is(:checked,:focus,:hover){background:#1967d2;color:white;outline:none}
 }
