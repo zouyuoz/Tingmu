@@ -11,7 +11,7 @@ with tempfile.TemporaryDirectory(dir=work,ignore_cleanup_errors=True) as tmp,syn
     ext.mkdir()
     for f in (base/'extension').iterdir():
         if f.is_file():shutil.copy2(f,ext)
-        elif f.name=='diar':shutil.copytree(f,ext/f.name,copy_function=os.link)
+        elif f.name in ('diar','menu-fonts'):shutil.copytree(f,ext/f.name,copy_function=os.link)
     with (ext/'audio.html').open('a') as f:
         f.write('<script src="fixture.js"></script>')
     (ext/'fixture.js').write_text("""
@@ -53,6 +53,13 @@ with tempfile.TemporaryDirectory(dir=work,ignore_cleanup_errors=True) as tmp,syn
     p.wait_for_timeout(200)
     assert p.locator('#target').evaluate("s=>getComputedStyle(s,'::picker(select)').maxHeight")=='144px'
     p.screenshot(path=work/'languages.png',clip=dict(x=0,y=0,width=374,height=425))
+    p.evaluate('document.fonts.ready')
+    assert p.evaluate("Array.from(document.fonts).some(f=>f.status==='loaded' && f.family.includes('Noto Menu'))")
+    assert 'Noto Menu' not in p.locator('#tag').evaluate("e=>getComputedStyle(e).fontFamily")
+    assert p.locator('#target option span').evaluate_all("os=>os.every(o=>getComputedStyle(o).fontFamily.includes('Noto Menu'))")
+    p.locator('#target option[value=ml]').evaluate("e=>e.scrollIntoView({block:'center'})")
+    p.evaluate('document.fonts.ready')
+    p.screenshot(path=work/'languages-noto.png',clip=dict(x=0,y=0,width=374,height=425))
     p.keyboard.press('Escape')
     p.select_option('#target','th')
     p.reload()
