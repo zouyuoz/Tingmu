@@ -84,13 +84,19 @@ with tempfile.TemporaryDirectory(dir=work,ignore_cleanup_errors=True) as tmp,syn
     p.locator('#members').fill('')
     p.locator('#terms').fill('')
     p.locator('#tab-style').click()
-    assert p.locator('input[type=range]').count()==3
+    assert p.locator('input[type=range]').count()==4
+    assert p.locator('#delaySeconds').input_value()=='0'
+    p.locator('#delaySeconds').press('End')
+    for _ in range(2): p.locator('#delaySeconds').press('ArrowLeft')
     assert p.locator('#speakerColors').is_checked()==False
     assert p.locator('#fontWeight').input_value()=='700'
     p.evaluate("chrome.storage.local.set({bold:false})")
     p.reload()
     p.locator('#toggle:enabled').wait_for()
     assert p.locator('#fontWeight').input_value()=='400'
+    assert p.locator('#delaySeconds').input_value()=='8'
+    p.locator('body').screenshot(path=work/'delay.png')
+    p.locator('#delaySeconds').press('Home')
     for field,key in [('fontWeight','End'),('fontScale','End'),('backgroundAlpha','Home')]:
         p.locator('#'+field).press(key)
     p.wait_for_timeout(100)

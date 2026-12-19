@@ -21,6 +21,8 @@ class CaptionWindow {
     let item = [...this.visible, ...this.waiting].find(x => x.seq === seq);
     if (!item) {
       this.last = seq;
+      // The scheduled cue has already waited in the audio buffer.
+      if(message.scheduled && this.visible.length>=2)this.visible.shift();
       item = {seq, shown: null};
       this.waiting.push(item);
       // Bound accumulated delay if people speak faster than two slots allow.

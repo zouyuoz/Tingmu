@@ -51,6 +51,10 @@ function drawGrip(ctx, w, h) {
 }
 const sliders = ['backgroundAlpha','fontScale','fontWeight'];
 function previewAppearance() {
+  const delay = $('delaySeconds');
+  positionThumb(delay,delay.valueAsNumber/10);
+  $('delaySecondsValue').value=delay.value+' 秒';
+  delay.setAttribute('aria-valuetext',delay.value+' 秒');
   const appearance = {};
   for (const id of sliders) {
     const slider = $(id);
@@ -120,7 +124,13 @@ function render(s = {}) {
   settings();
 }
 async function init() {
-  const local = await chrome.storage.local.get({members:'',terms:'',targetLanguage:'zh-Hant',...captionAppearance.defaults});
+  const local = await chrome.storage.local.get({delaySeconds:0,members:'',terms:'',targetLanguage:'zh-Hant',...captionAppearance.defaults});
+  $('delaySeconds').value=local.delaySeconds;
+  $('delaySeconds').oninput=()=>{
+    previewAppearance();
+    chrome.storage.local.set({delaySeconds:$('delaySeconds').valueAsNumber});
+    if(active)$('status').textContent='影音延遲會在下次啟動字幕時套用';
+  };
   $('backgroundAlpha').value = local.backgroundAlpha;
   $('fontScale').value = captionAppearance.stepFor(local.fontScale);
   $('fontWeight').value = captionAppearance.weight(local);

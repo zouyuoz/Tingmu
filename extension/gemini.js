@@ -53,7 +53,7 @@ const gemini = (() => {
     if (!response.ok || !data.name) throw failure(data.error?.message, response.status);
     return data.name;
   }
-  function connect(key, terms, {ready, content, end, target, members}) {
+  function connect(key, terms, {ready, content, end, target, members, sourceText}) {
     let ws, closed = false, started = false;
     const controller = new AbortController();
     const timeout = setTimeout(() => finish('network'), 22000);
@@ -72,6 +72,7 @@ const gemini = (() => {
     async function open() {
       if (!key) return finish('missing');
       const config = setup(terms,target,members);
+      if(sourceText) config.inputAudioTranscription={};
       const name = await token(key, config, controller.signal);
       if (closed) return;
       const url = 'wss://' + host + '/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained';

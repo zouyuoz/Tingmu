@@ -10,6 +10,7 @@ function close() {
   clearInterval(s.idleTimer);
   s.connection?.close();
   s.speakers?.stop();
+  s.playout?.close();
   s.key = null;
   s.queue.length = 0;
   s.text.reset();
@@ -23,13 +24,22 @@ function fail(s, message) {
   notify(s, 'error', {message});
   close();
 }
+function monitor(s){
+  s.source.disconnect();
+  s.delayNode?.disconnect();
+  if(!s.delay)return s.source.connect(s.monitor.destination);
+  s.delayNode=s.monitor.createDelay(11);
+  s.delayNode.delayTime.value=s.delay/1000;
+  s.source.connect(s.delayNode).connect(s.monitor.destination);
+}
 async function capture(m, s) {
     s.stream = await navigator.mediaDevices.getUserMedia({
       audio: {mandatory:{chromeMediaSource:'tab', chromeMediaSourceId:m.streamId}}, video:false
     });
     s.stream.getAudioTracks()[0].onended = () => fail(s, '分頁已停止播放。');
     s.monitor = new AudioContext();
-    s.monitor.createMediaStreamSource(s.stream).connect(s.monitor.destination);
+    s.source=s.monitor.createMediaStreamSource(s.stream);
+    monitor(s);
     await s.monitor.resume();
     s.ctx = new AudioContext({sampleRate:16000});
     await s.ctx.audioWorklet.addModule('pcm.js');
@@ -49,7 +59,7 @@ function schedule(s, delay) {
 function open(s) {
   if (active !== s) return;
   s.connection = gemini.connect(s.key, s.terms, {
-    target:s.target, members:s.members,
+    target:s.target, members:s.members, sourceText:!!s.delay,
     ready() {
       s.ready = s.started = true;
       s.lastAudio = performance.now();
@@ -57,7 +67,10 @@ function open(s) {
       s.queue.length = 0;
       notify(s, 'ready');
     },
-    content: data => s.text.accept(data),
+    content: data => {
+      s.playout?.input(data.inputTranscription,performance.now());
+      s.text.accept(data);
+    },
     end(code) {
       if (active !== s) return;
       const now = performance.now();
@@ -83,19 +96,21 @@ function speakerMode(s, enabled) {
       if (s.speakers === engine) notify(s,'caption',{
         payload:{colorOnly:true,epoch:s.epoch,seq,speaker}
       });
-    });
+    },s.delay);
     s.speakers = engine;
   } catch { s.speakers = null; }
 }
 async function start(m) {
   close();
   const s = active = {
-    sid:m.sid, target:m.targetLanguage, terms:m.terms, members:m.members, epoch:0, ready:false, lastRetry:-Infinity,
+    delay:m.delay||0, sid:m.sid, target:m.targetLanguage, terms:m.terms, members:m.members, epoch:0, ready:false, lastRetry:-Infinity,
     frame:new Uint8Array(3072), used:0, queue:[]
   };
-  s.text = new LiveText(msg => notify(s, 'caption', {payload:{
-    ...msg, epoch:s.epoch, speaker:s.speakers?.cue(msg.seq) ?? null
-  }}));
+  const publish=msg=>notify(s,'caption',{payload:{...msg,epoch:s.epoch}});
+  s.text = new LiveText(msg=>{
+    if(s.playout)s.playout.push(msg);
+    else publish({...msg,speaker:s.speakers?.cue(msg.seq) ?? null});
+  });
   try {
     s.key = await keyStore.read();
     if (!s.key) {
@@ -103,9 +118,13 @@ async function start(m) {
       return {ok:false, error:gemini.messages.missing};
     }
     await capture(m, s);
+    if(s.delay)s.playout=new PlayoutQueue(s.delay,publish,
+      (at,seq)=>s.speakers?.cue(seq,at) ?? null,
+      ()=>fail(s,'無法載入語音偵測，請將延遲設成 0 秒再試。'));
     s.node.port.onmessage = ({data}) => {
       if (active !== s) return;
       s.frame.set(new Uint8Array(data), s.used);
+      s.playout?.feed(data,performance.now());
       s.speakers?.feed(data);
       s.used += data.byteLength;
       if (s.used < s.frame.length) return;
@@ -141,6 +160,8 @@ chrome.runtime.onMessage.addListener((m, sender, reply) => {
   if (m.cmd === 'reset' && active && m.epoch > active.epoch) {
     active.epoch = m.epoch;
     active.text.reset();
+    active.playout?.reset();
+    if(active.source && active.delay)monitor(active);
     active.speakers?.reset();
     active.queue.length = 0;
     // Coalesce scrubbing, discard stale callbacks, and reset Google context.

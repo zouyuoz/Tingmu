@@ -30,6 +30,11 @@
     <output id="fontWeightValue" for="fontWeight">700</output>
     <input id="fontWeight" type="range" min="300" max="900" step="100" value="700">
   </div>
+  <div class="slider" title="下次啟動生效。0 秒維持即時播放，建議直播使用 8 秒。">
+    <label for="delaySeconds">延遲</label>
+    <output id="delaySecondsValue" for="delaySeconds">0 秒</output>
+    <input id="delaySeconds" type="range" min="0" max="10" step="1" value="0">
+  </div>
   <label class="row" for="speakerColors">
     <span>語者辨識 <span class="beta">Beta</span></span>
     <input id="speakerColors" type="checkbox" role="switch" aria-label="語者辨識 Beta，依語者分色">

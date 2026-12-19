@@ -31,9 +31,11 @@ async function start({tab, terms, members}) {
     throw Error('請在影片分頁點選工具列的聽幕圖示，並確認沒有其他擴充功能正在擷取。');
   });
   await status({active: true, tab, sid});
-  if (!(await page(tab, 'start'))) throw Error('播放器已變更，請重試。');
+  const {delaySeconds}=await chrome.storage.local.get({delaySeconds:0});
+  const delay=Number.isInteger(delaySeconds)?Math.max(0,Math.min(10,delaySeconds))*1000:0;
+  if (!(await page(tab, 'start',{delay}))) throw Error('播放器已變更，請重試。');
   const {speakerColors,targetLanguage} = await chrome.storage.local.get({speakerColors:false,targetLanguage:'zh-Hant'});
-  const reply = await off('start', {streamId, terms, members, sid, speakerColors, targetLanguage});
+  const reply = await off('start', {streamId, terms, members, delay, sid, speakerColors, targetLanguage});
   if (!reply?.ok) throw Error(reply?.error || '音訊初始化失敗。');
 }
 async function route(m, sender) {
@@ -59,6 +61,7 @@ async function route(m, sender) {
       await page(state.tab, 'caption', m.payload).catch(() => stop(state));
     }
   } else if (state.active && sender.tab?.id === state.tab) {
+    if (m.cmd === 'videoFailed') return stop(state,'無法維持延遲畫面，已恢復原音。請將延遲設為 0 秒再試。');
     if (m.cmd === 'reset') await off('reset', {epoch:m.epoch});
     if (m.cmd === 'leave') await stop(state);
   }

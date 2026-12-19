@@ -1,0 +1,66 @@
+const test=require('node:test'),assert=require('node:assert/strict');
+const fs=require('node:fs'),vm=require('node:vm');
+const read=name=>fs.readFileSync(__dirname+'/../extension/'+name+'.js','utf8');
+function fixture(){
+  let clock=0;
+  const timers=new Map();
+  const tick=t=>{
+    clock=t;
+    for(const [cb,at] of timers)if(at<=clock){timers.delete(cb);cb();}
+  };
+  class Worker {
+    postMessage(m){this.m=m}
+    terminate(){this.terminated=true}
+  }
+  const classes=vm.runInNewContext(['speakers','playout','captions'].map(read).join('\n')+
+    '\n({PlayoutQueue,LocalSpeakers,CaptionWindow})',{
+      Worker,performance:{now:()=>clock},
+      clearTimeout:cb=>timers.delete(cb),setTimeout:(cb,dt)=>{timers.set(cb,clock+dt);return cb;}
+    });
+  return {...classes,tick};
+}
+
+test('delay coalesces updates and votes at the original onset, even after a speaker change',()=>{
+  const {tick,LocalSpeakers,PlayoutQueue}=fixture(),events=[];
+  const s=new LocalSpeakers(()=>{},8000);
+  const q=new PlayoutQueue(8000,x=>events.push(x),(at,id)=>s.cue(id,at));
+  for(let t=1000;t<1800;t+=32)q.observe(t,.99);
+  q.input({text:'speech'},2550);
+  tick(2800);q.push({seq:1,text:'first'});
+  tick(4000);q.push({seq:1,text:'full',final:true});
+  const probs=id=>Float32Array.from({length:384},(_,i)=>+(i%8===id));
+  s.timeline.add(1000,probs(3));
+  s.timeline.add(8400,probs(5));
+  tick(8999);assert.equal(events.length,0);
+  tick(9000);assert.equal(events.length,1);
+  assert.equal(events[0].text,'full');
+  assert.equal(events[0].speaker,3);
+  q.close();assert.ok(q.worker.terminated);
+});
+test('seek discards timers and stale VAD, late text is sent immediately',()=>{
+  const {tick,PlayoutQueue}=fixture(),events=[];
+  const q=new PlayoutQueue(1000,m=>events.push(m),()=>null);
+  q.push({seq:1,text:'old'});
+  const epoch=q.epoch;
+  q.reset();
+  q.worker.onmessage({data:{epoch,at:10,prob:1}});
+  assert.equal(q.spans.length,0);
+  tick(5000);assert.equal(events.length,0);
+  q.push({seq:2,text:'new'});assert.equal(events[0].text,'new');
+  q.close();
+});
+test('delayed mode keeps original speech during warm-up and drops it on reset',()=>{
+  const {LocalSpeakers}=fixture();
+  const s=new LocalSpeakers(()=>{},8000);
+  for(let i=0;i<250;i++)s.feed(new Int16Array(512).fill(i).buffer,(i+1)*32);
+  s.worker.onmessage({data:{type:'ready'}});
+  assert.equal(s.worker.m.at,0);
+  assert.equal(s.worker.m.pcm[0],0);
+  s.reset();assert.equal(s.used,0);
+  s.stop();
+});
+test('two reading slots do not block a scheduled cue',()=>{
+  const {CaptionWindow}=fixture(),c=new CaptionWindow();
+  for(let seq=1;seq<=3;seq++)c.push({seq,scheduled:true,text:'a',final:true},seq*100);
+  assert.equal(c.visible[1].seq,3);
+});

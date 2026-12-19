@@ -38,6 +38,21 @@ class SpeakerTimeline {
     }
     if (this.frames.length>3000) this.frames.splice(0,this.frames.length-3000);
   }
+  // A scheduled cue already has an estimated source time. Vote on the
+  // original frames for that utterance, never the current live speaker.
+  atSource(start) {
+    const votes=new Uint16Array(8);
+    let total=0;
+    for(let i=this.frames.length-1;i>=0;i--){
+      const {at,mask}=this.frames[i];
+      if(at<start)break;
+      if(at>start+450 || !mask)continue;
+      total++;
+      if(!(mask & (mask-1)))votes[31-Math.clz32(mask)]++;
+    }
+    const best=Math.max(...votes);
+    return best>=10 && best>=.7*total ? votes.indexOf(best) : null;
+  }
   speaker(arrival) {
     const center=arrival-1850;
     const rows=this.frames, last=rows.at(-1);
@@ -87,7 +102,9 @@ class SpeakerTimeline {
 }
 
 class LocalSpeakers {
-  constructor(paint) {
+  constructor(paint,delay=0) {
+    // Preserve the matching original PCM while WebGPU compiles or catches up.
+    this.limit=24576+512*Math.ceil(delay/32);
     this.paint=paint;
     this.run=0;
     this.reset();
@@ -104,7 +121,7 @@ class LocalSpeakers {
         this.timeline.add(m.at,m.probs);
         for (const [seq,cue] of this.cues) {
           if (cue.speaker!=null || performance.now()-cue.at>650) continue;
-          cue.speaker=this.timeline.speaker(cue.at);
+          cue.speaker=cue.source==null?this.timeline.speaker(cue.at):this.timeline.atSource(cue.source);
           if (cue.speaker!=null) this.paint(seq,cue.speaker);
         }
       }
@@ -116,7 +133,7 @@ class LocalSpeakers {
     this.run++;
     this.timeline=new SpeakerTimeline();
     this.cues=new Map();
-    this.buffer=new Int16Array(32768);
+    this.buffer=new Int16Array(this.limit+8192);
     this.used=0;
     this.first=true;
     this.last=0;
@@ -128,11 +145,11 @@ class LocalSpeakers {
     this.ready=false;
     this.reset();
   }
-  cue(seq) {
+  cue(seq,source) {
     if (!this.worker) return null;
     if (!this.cues.has(seq)) {
       const at=performance.now();
-      this.cues.set(seq,{at,speaker:this.timeline.speaker(at)});
+      this.cues.set(seq,{at,source,speaker:source==null?this.timeline.speaker(at):this.timeline.atSource(source)});
       if (this.cues.size>8) this.cues.delete(this.cues.keys().next().value);
     }
     return this.cues.get(seq).speaker;
@@ -145,11 +162,11 @@ class LocalSpeakers {
     if (!this.used) this.at=now-pcm.length/16;
     // Keep a short rolling pre-roll during initialization. Once streaming,
     // skip obsolete steps under pressure rather than resetting AOSC.
-    if (!this.ready && this.used>=24576) {
+    if (!this.ready && this.used>=this.limit) {
       this.buffer.copyWithin(0,512,this.used);
       this.used-=512;
       this.at+=32;
-    } else if (this.ready && this.used>=24576) {
+    } else if (this.ready && this.used>=this.limit) {
       this.buffer.copyWithin(0,7680,this.used);
       this.used-=7680;
       this.at+=480;

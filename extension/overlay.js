@@ -23,7 +23,7 @@
   const palette = ['#9fe2ff','#ffe496','#a4f5ba','#e4b9ff','#ffb8b1','#91faed','#ffc28a','#c7ceff'];
   let attached, id, host, lines = [], timeout, observer;
   let container, controlsObserver, controls;
-  let timer, epoch;
+  let timer, epoch, delayed;
   const appearance = {...captionAppearance.defaults};
   function restyle() {
     if (!appearance.speakerColors) {
@@ -94,12 +94,15 @@
     for (const line of lines) line.textContent = '';
   }
   function seek() {
+    delayed?.reset();
     clear();
     send('reset', {epoch: ++epoch});
   }
   function leave() { if (attached) { stop(); send('leave'); } }
   function check() { if (attached && (key() !== id || video() !== attached)) leave(); }
   function stop() {
+    delayed?.close();
+    delayed=null;
     clearInterval(timer);
     timer = null;
     epoch = 0;
@@ -154,6 +157,7 @@
       start();
       if (!attached) return reply(false);
       // An idle video may not fire another media event after extension reload.
+      if (m.delay) delayed=new DelayedVideo(attached,container,m.delay,()=>send('videoFailed'));
       timer = setInterval(connected, 1000);
     }
     if (m.cmd === 'stop') stop();
