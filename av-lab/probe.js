@@ -1,9 +1,9 @@
-async ({mode}) => {
+async ({mode,timeline=false}) => {
   const delayed=mode!=='base';
   const v=document.querySelector('#movie_player video');
   const w=v.videoWidth,h=v.videoHeight;
-  if(w!==1920||h!==1080) throw Error('Not 1080p');
-  const ctx=new AudioContext(), stream=['track','paced'].includes(mode)?v.captureStream():null;
+  if(!timeline&&(w!==1920||h!==1080)) throw Error('Not 1080p');
+  const ctx=new AudioContext(timeline?{sampleRate:16000}:{}), stream=['track','paced'].includes(mode)?v.captureStream():null;
   const input=ctx.createMediaElementSource(v), dry=ctx.createAnalyser(), wet=ctx.createAnalyser();
   const delay=ctx.createDelay(9), samples=new Float32Array(2048);
   delay.delayTime.value=delayed?8:0;
@@ -13,16 +13,36 @@ async ({mode}) => {
   const start=performance.now(), frames=[], packets=[], lags=[], audio=[],errors=[];
   let bytes=0, peak=0, received=0, rendered=0, skipped=0, dropped=0;
   const fail=e=>errors.push(String(e).slice(0,120));
+  const display=[], shown=[];
+  let queue=[], previous=-1;
+  const subtitle=document.createElement('div');
+
+  if(timeline){
+    subtitle.style.cssText='position:absolute;bottom:15%;left:10%;width:80%;text-align:center;color:white;background:#000b;font-size:24px;z-index:1001;pointer-events:none';
+    document.querySelector('#movie_player').append(subtitle);
+    const chunks=[], tap=ctx.createScriptProcessor(512,1,1);
+    input.connect(tap).connect(ctx.destination);
+    tap.onaudioprocess=e=>{
+      const x=e.inputBuffer.getChannelData(0);
+      const pcm=Int16Array.from(x,n=>Math.max(-32768,Math.min(32767,Math.round(n*32768))));
+      chunks.push([performance.now()-start,v.currentTime,btoa(String.fromCharCode(...new Uint8Array(pcm.buffer)))]);
+    };
+    window.pullTimeline=(items=[])=>{
+      queue=items;
+      return [performance.now()-start,chunks.splice(0),display.splice(0),errors.slice(0,1),shown.splice(0)];
+    };
+  }
   const canvas=document.createElement('canvas');
   if(delayed){
     canvas.width=w;canvas.height=h;
     canvas.style.cssText='position:absolute;inset:0;width:100%;height:100%;background:black;pointer-events:none;object-fit:contain';
     document.querySelector('#movie_player').append(canvas);
-    canvas.style.zIndex='10';
+    canvas.style.zIndex=timeline?'1000':'10';
     canvas.style.pointerEvents='auto';
-    if(document.elementFromPoint(innerWidth/2,innerHeight/2)!==canvas ||
-        canvas.clientWidth!==1920 || canvas.clientHeight!==1080)
-      throw Error('Delayed surface is not covering the movie');
+    const box=canvas.getBoundingClientRect();
+    if(document.elementFromPoint(box.x+box.width/2,box.y+box.height/2)!==canvas ||
+        (!timeline && (canvas.clientWidth!==1920 || canvas.clientHeight!==1080)))
+      throw Error('Delayed surface is not covering the movie '+JSON.stringify(box)+document.elementFromPoint(box.x+box.width/2,box.y+box.height/2)?.outerHTML.slice(0,130));
     canvas.style.pointerEvents='none';
     const g=canvas.getContext('2d',{alpha:false});
     const decoder=new VideoDecoder({error:fail,output:f=>frames.push(f)});
@@ -74,6 +94,16 @@ async ({mode}) => {
       if(chosen){
         g.drawImage(chosen,0,0,w,h);
         lags.push(now-chosen.timestamp/1000);
+        if(timeline){
+          const source=chosen.timestamp/1000-start;
+          display.push([source,now-start]);
+          const id=queue.findLastIndex(c=>c.start<=source);
+          if(id>=0 && source-queue[id].start<4500){
+            subtitle.textContent=queue[id].text;
+            if(id!==previous) shown.push({id,source,wall:performance.now()-start,...queue[id]});
+            previous=id;
+          }else subtitle.textContent='';
+        }
         rendered++;
         chosen.close();
       }
