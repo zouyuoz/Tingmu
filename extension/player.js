@@ -17,7 +17,7 @@
     :host([hidden]){display:none!important}
     *{box-sizing:border-box}
     section{background:rgba(0,0,0,.66);color:#fff;font:500 14px/20px Roboto,Arial,"Microsoft JhengHei",sans-serif;
-      border-radius:12px;width:312px;max-width:100%;overflow:auto;overscroll-behavior:contain;
+      border-radius:12px;width:340px;max-width:100%;overflow:auto;overscroll-behavior:contain;
       scrollbar-width:thin;padding:8px 0}
     header,label,footer{display:flex;align-items:center;gap:12px;min-height:48px;padding:0 16px}
     header,footer{justify-content:space-between}
@@ -39,7 +39,9 @@
     input:hover::-webkit-slider-thumb{box-shadow:0 1px 4px #0008,0 0 0 5px #ffffff20}
     output{width:45px;text-align:right;font-variant-numeric:tabular-nums}
     small,footer,output,select{color:#ffffffbd;font-size:14px}
-    select{max-width:210px;text-overflow:ellipsis}
+    label>img{flex:none;width:24px;height:24px}
+    label:has(select){white-space:nowrap}
+    select{min-width:0;max-width:210px;text-overflow:ellipsis}
     option,optgroup{background:#282828}
     summary{padding:14px 16px;cursor:pointer}
     textarea{display:block;width:calc(100% - 34px);margin:5px 17px 12px;border:1px solid #ffffff45;border-radius:8px;padding:8px;cursor:text;resize:vertical}
@@ -104,6 +106,16 @@
     el.setAttribute('aria-label',name);
     el.oninput=()=>save(id,el.valueAsNumber);
     $('ranges').append(row);
+  }
+  const optionIcons={
+    fontScale:'format_size', backgroundAlpha:'texture', fontWeight:'format_bold',
+    delaySeconds:'slow_motion_video', speakerColors:'interpreter_mode', targetLanguage:'translate'
+  };
+  for(const [id,name] of Object.entries(optionIcons)){
+    const image=document.createElement('img');
+    image.alt='';
+    image.src=chrome.runtime.getURL('player-icons/'+name+'.svg');
+    $(id).closest('label').prepend(image);
   }
   for(const [name,list] of [['常用',['zh-Hant','zh-Hans','en','ja','ko']],['全部語言',Object.keys(translationLanguages).sort()]]){
     const group=document.createElement('optgroup');

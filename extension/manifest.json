@@ -11,6 +11,6 @@
   "options_page": "options.html",
   "background": {"service_worker": "worker.js"},
   "content_scripts": [{"matches": ["https://www.youtube.com/*"], "js": ["appearance.js", "captions.js", "delayed-video.js", "overlay.js", "languages.js", "player.js"]}],
-  "web_accessible_resources": [{"resources":["SparkSubtitleOff.svg","SparkSubtitleOn.svg","pcm.js"],"matches":["https://www.youtube.com/*"]}],
+  "web_accessible_resources": [{"resources":["SparkSubtitleOff.svg","SparkSubtitleOn.svg","pcm.js","player-icons/*.svg"],"matches":["https://www.youtube.com/*"]}],
   "content_security_policy": {"extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'none'; connect-src 'self' https://generativelanguage.googleapis.com wss://generativelanguage.googleapis.com"}
 }
