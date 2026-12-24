@@ -39,6 +39,12 @@
     <span>語者辨識 <span class="beta">Beta</span>　<span id="speakerStatus"></span></span>
     <input id="speakerColors" type="checkbox" role="switch" aria-label="語者辨識 Beta，依語者分色">
   </label>
+  <label class="engine">辨識引擎<small id="backend"></small><select id="enginePref" aria-label="辨識引擎">
+      <option value="auto">自動（優先 NPU）</option>
+      <option value="webgpu">WebGPU</option>
+      <option value="gpu">OpenVINO GPU</option>
+      <option value="npu">OpenVINO NPU</option>
+    </select></label>
   </fieldset>
   </section>
   <section role="tabpanel" id="termsPane" aria-labelledby="tab-termsPane" hidden>

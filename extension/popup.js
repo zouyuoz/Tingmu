@@ -115,6 +115,7 @@ $('exportLog').onclick=async()=>{
 function render(s = {}) {
   active = !!s.active;
   speakerStatus=s.speakerStatus;
+  $('backend').textContent=active?s.backend||'':'';
   showSpeaker();
   $('tag').textContent = active ? (s.ready ? '翻譯中' : s.reconnecting ? '重新連線中' : '連線中') : translationLanguages[$('target').value][0];
   $('tag').classList.toggle('live', active && s.ready);
@@ -125,7 +126,7 @@ function render(s = {}) {
   settings();
 }
 async function init() {
-  const local = await chrome.storage.local.get({delaySeconds:0,members:'',terms:'',targetLanguage:'zh-Hant',...captionAppearance.defaults});
+  const local = await chrome.storage.local.get({enginePref:'auto',delaySeconds:0,members:'',terms:'',targetLanguage:'zh-Hant',...captionAppearance.defaults});
   $('delaySeconds').value=local.delaySeconds;
   $('delaySeconds').oninput=()=>{
     previewAppearance();
@@ -135,6 +136,8 @@ async function init() {
   $('backgroundAlpha').value = local.backgroundAlpha;
   $('fontScale').value = captionAppearance.stepFor(local.fontScale);
   $('fontWeight').value = captionAppearance.weight(local);
+  $('enginePref').value=local.enginePref;
+  $('enginePref').onchange=()=>chrome.storage.local.set({enginePref:$('enginePref').value});
   $('speakerColors').checked = local.speakerColors;
   $('speakerColors').onchange = () => chrome.storage.local.set({speakerColors:$('speakerColors').checked});
   $('members').value = local.members;
@@ -174,6 +177,7 @@ async function init() {
   configured = await keyStore.exists();
   $('keyState').textContent = configured ? '已儲存' : '尚未設定';
   chrome.storage.onChanged.addListener((changes, area) => {
+    if(area==='local' && changes.enginePref)$('enginePref').value=changes.enginePref.newValue||'auto';
     if(area==='local' && changes.speakerColors){
       $('speakerColors').checked=!!changes.speakerColors.newValue;
       showSpeaker();

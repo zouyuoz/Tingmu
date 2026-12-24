@@ -101,14 +101,13 @@ function speakerMode(s, enabled) {
     return;
   }
   if (s.speakers || s !== active) return;
-  // ONNX Runtime, the model and the GPU session live only in this worker.
-  const diag=new SpeakerDiagnostics(s.delay,value=>notify(s,'speakerStatus',{value}));
+  const diag=new SpeakerDiagnostics(s.delay,(value,backend)=>notify(s,'speakerStatus',{value,backend}));
   try {
     const engine = new LocalSpeakers((seq,speaker) => {
       if (s.speakers === engine) notify(s,'caption',{
         payload:{colorOnly:true,epoch:s.epoch,seq,speaker}
       });
-    },s.delay,diag);
+    },s.delay,diag,s.enginePref);
     s.speakers = engine;
   } catch { diag.finish('worker-create'); s.speakers = null; }
 }
@@ -159,6 +158,7 @@ async function start(m) {
       if (s.ready && performance.now() - s.lastAudio > 180000) fail(s, gemini.messages.silence);
     }, 5000);
     open(s);
+    s.enginePref=m.enginePref;
     speakerMode(s, m.speakerColors === true);
     return {ok:true};
   } catch {
@@ -180,8 +180,14 @@ chrome.runtime.onMessage.addListener((m, sender, reply) => {
     return true;
   }
   if (m.cmd === 'stop') close();
-  if (m.cmd === 'speakerColors' && active && m.sid === active.sid)
+  if (m.cmd === 'speakerColors' && active && m.sid === active.sid) {
+    if(active.enginePref!==m.enginePref){
+      active.speakers?.stop();
+      active.speakers=null;
+      active.enginePref=m.enginePref;
+    }
     speakerMode(active, m.enabled === true);
+  }
   if (m.cmd === 'reset' && active && m.epoch > active.epoch) {
     active.epoch = m.epoch;
     active.text.reset();

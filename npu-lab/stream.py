@@ -74,6 +74,12 @@ class Stream:
         split = clock()
         prob,new = self.run(feat,self.history[None])
         finish = clock()
+        result = self.advance(feat,count,prob,new)
+        info = dict(frame=f,count=count,last=last,cache=self.stored,fifo=len(self.history)-self.stored,
+                    pre_ms=(split-t)*1000,net_ms=(finish-split)*1000,service_ms=(clock()-t)*1000)
+        return result,info
+
+    def advance(self,feat,count,prob,new):
         prior = len(self.history)
         groups = (count+7)//8
         assert prob.shape==(1,(prior+feat.shape[1])*8,8)
@@ -89,9 +95,7 @@ class Stream:
                 self.history = np.vstack((keep,self.history[self.stored:]))
                 self.stored = 264
         self.frame += count
-        info = dict(frame=f,count=count,last=last,cache=self.stored,fifo=len(self.history)-self.stored,
-                    pre_ms=(split-t)*1000,net_ms=(finish-split)*1000,service_ms=(clock()-t)*1000)
-        return result,info
+        return result
 
 def load(folder,name):
     with wave.open(str(folder/(name+'.wav'))) as w:

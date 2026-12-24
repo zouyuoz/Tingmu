@@ -1,4 +1,4 @@
-# 聽幕 0.6.4 · YouTube 即時翻譯字幕
+# 聽幕 0.7.0 · YouTube 即時翻譯字幕
 
 聽幕把 YouTube 影片或直播的原音送至 Google Gemini 即時翻譯，將字幕顯示在播放器上。語者分色由本機處理。一般使用不需要 NPU、DGX、Python 或命令列常駐程式。
 
@@ -15,9 +15,9 @@
 | 需要 | 建議設定 | 如果不順 |
 |---|---|---|
 | 只想看翻譯、希望降低風扇聲 | 延遲 0 秒、語者辨識關閉 | 只用基本字幕，不載入分色模型 |
-| 多人直播，希望依聲音分色 | 開啟語者辨識 Beta，先維持 0 秒 | 需要可用的 WebGPU。暖機時先看白字。持續顯示失敗或效能不足時關閉分色，翻譯仍可用 |
+| 多人直播，希望依聲音分色 | 開啟語者辨識 Beta，先維持 0 秒 | 預設自動選擇引擎。未安裝輔助程式時使用 WebGPU。暖機時先看白字。持續顯示失敗或效能不足時關閉分色，翻譯仍可用 |
 | 想讓字幕更貼近開口時間 | 先試延遲 8 秒，停止再啟動 | 需要額外的影片編解碼與緩衝。畫面卡頓時調回 0 秒重新啟動 |
-| 有 Intel AI Boost | 目前照常使用 WebGPU | [OpenVINO NPU 實測與整合提案](npu-lab/README.md) 僅供評估，0.6.4 沒有 NPU 選單 |
+| 有 Intel AI Boost | 選用 Windows 輔助程式 | [安裝後](#openvino)可自動由 GPU 交接至 NPU，亦可手動指定 |
 
 ### 遇到問題
 
@@ -48,15 +48,27 @@
 
 在 Chrome 工具列開啟聽幕 → 關於 → 匯出語者診斷。最近 5 分鐘保存在背景頁記憶體，重開語者開關仍可匯出，重載擴充功能會清空。不含音訊、字幕、語者 ID、網址或金鑰。下載的 JSON 由使用者自行保管。
 
-每秒與階段切換時記一筆。time 是 Unix 毫秒，elapsedMs 從每次開啟語者辨識起算。stage 依序為 worker、adapter、load、warmup、ready。clockErrorMs 為最近一包抵達時間與估計音訊末端的差值，resultAgeMs 為最近一幀語者結果距現在的毫秒數（含收音、前瞻和運算）。stepMs 是該區間各步往返耗時，含排程與資料處理，並非 GPU 使用率。busyMs 是當前步等待時間，bufferedMs 是暫存音訊長度，droppedMs 是跳過量。inputMs 和 nonzeroMs 分別統計收到的音訊及含非零樣本的封包長度。voicedSteps 是有機率達 0.6 的步數。cues、immediate、repainted、expiredWhite 分別統計新字幕、首次配色、補色與超過 650 ms 仍為白色的字幕。白字也可能是重疊或信心不足。error 僅保留錯誤分類。
+每秒與階段切換時記一筆。time 是 Unix 毫秒，elapsedMs 從每次開啟語者辨識起算。backend 顯示引擎，fallback 記錄原生連線失敗類型。WebGPU 的 stage 依序為 worker、adapter、load、warmup、ready。clockErrorMs 為最近一包抵達時間與估計音訊末端的差值，resultAgeMs 為最近一幀語者結果距現在的毫秒數（含收音、前瞻和運算）。stepMs 是該區間各步往返耗時，含排程與資料處理，並非 GPU 使用率。busyMs 是當前步等待時間，bufferedMs 是暫存音訊長度，droppedMs 是跳過量。inputMs 和 nonzeroMs 分別統計收到的音訊及含非零樣本的封包長度。voicedSteps 是有機率達 0.6 的步數。cues、immediate、repainted、expiredWhite 分別統計新字幕、首次配色、補色與超過 650 ms 仍為白色的字幕。白字也可能是重疊或信心不足。error 僅保留錯誤分類。
 
 ## 語者辨識 Beta
 
-小卡的「語者辨識 Beta」預設關閉，翻譯時只顯示白字，不載入 Nemotron 或使用語者 WebGPU。延遲模式另用 CPU 版 Silero。開啟後會記住偏好。字幕啟動期間可以隨時切換，關閉即恢復白字、終止模型工作執行緒，Gemini 連線會維持。
+小卡的「語者辨識 Beta」預設關閉，翻譯時只顯示白字，不載入 Nemotron 或啟動輔助程式。延遲模式另用 CPU 版 Silero。開啟後會記住偏好。字幕啟動期間可以隨時切換，關閉即恢復白字、終止模型工作執行緒，Gemini 連線會維持。
 
-開啟分色時 Gemini 先出字幕，Chrome 在背景載入本機 Nemotron 3 Diarization（WebGPU 640 ms）。暖機時暫存最近約 1.5 秒加上設定延遲的分頁原音，準備好即開始分色。分色不需要額外網路服務或金鑰。停止字幕也會終止模型工作執行緒。
+開啟分色時 Gemini 先出字幕，本機在背景載入 Nemotron 3 Diarization（640 ms）。暖機時暫存最近約 1.5 秒加上設定延遲的分頁原音，準備好即開始分色。分色不需要額外網路服務或金鑰。停止字幕也會終止模型工作執行緒。
 
-每個語者通道自動分配一色，最多八色。遇到多人重疊、線索不足、GPU 不可用時顯示白字。跳轉會重設語者順序。Gemini 沒有提供可靠的原音逐字時間，聽幕用首字到達時間和附近的語音起點估計來源，快速插話或翻譯延遲不穩時仍可能分錯。延遲模式在字幕送出前，使用預估開口後 450 ms 的語者活動投票。只在首次送出後 650 ms 內嘗試補色，不更動原本的文字或閱讀時間。
+<a id="openvino"></a>
+### 選用 OpenVINO 分色（Windows x64）
+
+從 0.6 更新後，請在 Chrome 擴充功能頁重新載入聽幕，確認新增的原生應用程式通訊權限，再重新整理 YouTube。開啟「語者辨識」後，在播放器或工具列小卡的「辨識引擎」選擇模式。選單旁顯示實際引擎。
+
+- **自動**預設先讓 OpenVINO GPU 處理，再背景暖機 NPU。NPU 通過試跑和第一個實際音訊視窗後接手，保留語者快取。沒有 GPU 時直接試 NPU，沒有 NPU 或暖機失敗則留在 GPU。無法連線或原生推論失敗時改用 WebGPU。
+- **WebGPU** 只使用瀏覽器。**OpenVINO GPU** 和 **OpenVINO NPU** 固定使用指定裝置。手動切換會重新暖機和配色。固定模式失敗時仍可看白字，請改回自動或 WebGPU。
+
+首次安裝需有 uv、Windows .NET Framework 4.x、Intel 裝置驅動和已下載的 Git LFS 模型。在專案根目錄用 PowerShell 執行一次 `powershell -NoProfile -ExecutionPolicy Bypass -File .\native\install.ps1`。日後更新輔助程式前先停止分色再重跑安裝。只使用 WebGPU 可跳過安裝。
+
+安裝程式會複製模型並安裝 Python 3.12 環境至 `%LOCALAPPDATA%\Tingmu`，在目前使用者的 Chrome 註冊 com.tingmu.speakers。請保留 manifest 的公開金鑰以維持相同擴充功能 ID。Chrome 會自動啟停程式，不需要開命令列。輔助程式只接收模式、視窗起始標記及原始單聲道 16 kHz PCM，回傳狀態和語者機率，不接收 Gemini 金鑰或字幕，不保存音訊。要取消註冊，先關閉分色，再執行 `powershell -NoProfile -ExecutionPolicy Bypass -File .\native\unregister.ps1`。確認不再需要後可移除上述 Tingmu 安裝資料夾。
+
+每個語者通道自動分配一色，最多八色。遇到多人重疊、線索不足、引擎不可用時顯示白字。跳轉會重設語者順序。Gemini 沒有提供可靠的原音逐字時間，聽幕用首字到達時間和附近的語音起點估計來源，快速插話或翻譯延遲不穩時仍可能分錯。延遲模式在字幕送出前，使用預估開口後 450 ms 的語者活動投票。只在首次送出後 650 ms 內嘗試補色，不更動原本的文字或閱讀時間。
 
 開發者可參閱[分享前檢查與裝置設定提案](SHARING.md)。
 

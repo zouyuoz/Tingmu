@@ -102,7 +102,7 @@ class SpeakerTimeline {
 }
 
 class LocalSpeakers {
-  constructor(paint,delay=0,diag=null) {
+  constructor(paint,delay=0,diag=null,mode='webgpu') {
     this.diag=diag;
     if(diag)diag.engine=this;
     // Preserve the matching original PCM while WebGPU compiles or catches up.
@@ -110,11 +110,25 @@ class LocalSpeakers {
     this.paint=paint;
     this.run=0;
     this.reset();
-    this.worker=new Worker('diar/infer.js');
+    this.mode=mode;
+    this.launch();
+  }
+  launch(){
+    const diag=this.diag;
+    try {
+      this.worker=this.mode==='webgpu'?new Worker('diar/infer.js'):new NativeSpeakerWorker(this.mode);
+    } catch {
+      if(this.mode!=='auto')throw Error('Engine unavailable');
+      this.mode='webgpu';
+      return this.launch();
+    }
+    if(diag)diag.backend=this.mode==='webgpu'?'WebGPU':this.mode.toUpperCase();
+    const worker=this.worker;
     this.worker.onerror=()=>this.stop('worker-error');
     this.worker.onmessageerror=()=>this.stop('message-error');
     this.worker.onmessage=({data:m})=>{
-      if (!this.worker) return;
+      if (worker!==this.worker) return;
+      if(m.engine && diag)diag.backend=m.warming?'GPU · NPU 暖機':m.engine;
       if (m.type==='progress') return diag?.progress(m.stage);
       if (m.type==='failed') return this.stop(m.reason||'inference');
       clearTimeout(this.watch);
@@ -145,6 +159,19 @@ class LocalSpeakers {
     this.clockErrorMs=0;
   }
   stop(error) {
+    if(error && this.mode==='auto' && this.worker){
+      this.worker.terminate();
+      clearTimeout(this.watch);
+      this.ready=this.busy=false;
+      this.reset();
+      this.mode='webgpu';
+      if(this.diag){
+        this.diag.inFlight=null;
+        this.diag.fallback=error;
+        this.diag.progress('worker');
+      }
+      try { this.launch(); return; } catch { error='worker-create'; }
+    }
     this.diag?.finish(error);
     clearTimeout(this.watch);
     this.worker?.terminate();

@@ -1,6 +1,6 @@
 @import url("menu-fonts/fonts.css");
 *{box-sizing:border-box}
-:root{--card-width:374px;--panel-height:257px;--tab-size:13px;--accent:#ff9c26}
+:root{--card-width:374px;--panel-height:290px;--tab-size:13px;--accent:#ff9c26}
 body{width:var(--card-width);margin:0;color:#151515;background:#0756d8;font:13px/1.55 "MingLiU","細明體",monospace}
 main{background:#ece9d8;margin:0 3px 3px;padding:0 11px 11px;box-shadow:0 0 0 1px #003bad}
 header{display:flex;align-items:center;height:29px;margin:0 -14px 10px;padding:0 5px 0 8px;color:white;background:linear-gradient(#468df9,#126afa 12%,#0055e7 35%,#0052d5 78%,#1666ed 90%,#0336aa);box-shadow:inset 0 1px #92c5ff;text-shadow:1px 1px #003581}
@@ -66,6 +66,9 @@ section p{margin:10px 0}
   #target option::checkmark{display:none}
   #target option:is(:checked,:focus,:hover){background:#1967d2;color:white;outline:none}
 }
+.engine{display:flex;align-items:center;gap:8px;margin-top:6px}
+#enginePref{width:143px;margin:0 0 0 auto}
+#backend{font-size:12px;color:#24528b}
 select{font:inherit;display:block;margin:4px 0 14px;width:100%;padding:3px;border:1px solid #7f9db9}
 #about img{vertical-align:middle}
 

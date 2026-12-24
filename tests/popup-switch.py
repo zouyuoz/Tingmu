@@ -124,6 +124,9 @@ with tempfile.TemporaryDirectory(dir=work,ignore_cleanup_errors=True) as tmp,syn
         p.locator('#tab-'+tab).click()
         assert p.locator('#'+tab).is_visible()
         assert p.locator('section:visible').count()==1
+    assert p.locator('#enginePref').input_value()=='auto'
+    p.locator('#enginePref').select_option('webgpu')
+    p.wait_for_timeout(180)
     p.locator('#speakerColors').check()
     assert probe()==[1,0,1,0,2,True]
     assert p.locator('#speakerStatus').inner_text()=='暖機中'

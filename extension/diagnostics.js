@@ -70,7 +70,7 @@ class SpeakerDiagnostics {
       !engine?.last || now-engine.last>1500?'等待音訊':
       !this.recent.length?'首輪推論':'運作中';
     const row={time:Date.now(),elapsedMs:Math.round(now-this.started),delayMs:this.delay,
-      stage:this.stage,status,error,stepMs:this.times,busyMs,
+      stage:this.stage,status,error,backend:this.backend,fallback:this.fallback,stepMs:this.times,busyMs,
       invalidPackets:this.invalidPackets,startedSteps:this.starts,rateWarning:now<this.rateUntil,
       clockErrorMs:Math.round(engine?.clockErrorMs||0),
       resultAgeMs:engine?.timeline?.frames.length?Math.round(now-engine.timeline.frames.at(-1).at):null,
@@ -80,9 +80,10 @@ class SpeakerDiagnostics {
     speakerLog.push(row);
     trimSpeakerLog();
     this.resetCounts();
-    if(status!==this.status){
+    if(status!==this.status || this.backend!==this.reportedBackend){
+      this.reportedBackend=this.backend;
       this.status=status;
-      this.report(status);
+      this.report(status,this.stage==='off'?'':this.backend);
     }
   }
   finish(error){

@@ -26,7 +26,7 @@ async function start({tab, terms, members, inPlayer}) {
   if (!ok) throw Error('請重新整理 YouTube 分頁，等播放器出現再試。');
   if (!(await exists())) await chrome.offscreen.createDocument({
     url: 'audio.html', reasons: ['USER_MEDIA','WORKERS'],
-    justification: '擷取 YouTube 分頁原音、維持播放，並用本機 WebGPU 背景工作執行緒判斷字幕顏色'
+    justification: '擷取 YouTube 分頁原音、維持播放，並用本機語者辨識引擎判斷字幕顏色'
   });
   const sid = crypto.randomUUID();
   const {delaySeconds}=await chrome.storage.local.get({delaySeconds:0});
@@ -37,8 +37,8 @@ async function start({tab, terms, members, inPlayer}) {
   const delay=Number.isInteger(delaySeconds)?Math.max(0,Math.min(10,delaySeconds))*1000:0;
   await status({active:true,tab,sid,delay});
   if (!(await page(tab, 'start',{delay,direct,sid}))) throw Error(direct?'無法讀取影片音軌，請改從 Chrome 工具列啟動聽幕。':'播放器已變更，請重試。');
-  const {speakerColors,targetLanguage} = await chrome.storage.local.get({speakerColors:false,targetLanguage:'zh-Hant'});
-  const reply = await off('start', {streamId, direct, tab, terms, members, delay, sid, speakerColors, targetLanguage});
+  const {speakerColors,enginePref,targetLanguage} = await chrome.storage.local.get({speakerColors:false,enginePref:'auto',targetLanguage:'zh-Hant'});
+  const reply = await off('start', {streamId, direct, tab, terms, members, delay, sid, speakerColors, enginePref, targetLanguage});
   if (!reply?.ok) throw Error(reply?.error || '音訊初始化失敗。');
 }
 async function route(m, sender) {
@@ -49,7 +49,7 @@ async function route(m, sender) {
   const tab=sender.tab?.id;
   if(tab && sender.frameId===0 && sender.origin==='https://www.youtube.com' && m.cmd==='player'){
     const mine=state.active && state.tab===tab;
-    const show=message=>page(tab,'playerState',{active:!!mine,ready:state.ready,delay:state.delay,speakerStatus:mine?state.speakerStatus:null,message});
+    const show=message=>page(tab,'playerState',{active:!!mine,ready:state.ready,delay:state.delay,speakerStatus:mine?state.speakerStatus:null,backend:mine?state.backend:null,message});
     if(m.action==='options')return chrome.runtime.openOptionsPage();
     if(m.action==='stop' && mine)return stop(state);
     if(m.action!=='start')return show();
@@ -74,8 +74,8 @@ async function route(m, sender) {
     if (state.active && !(await exists())) await stop(state);
   } else if (audio && state.active && m.sid === state.sid) {
     if(m.cmd==='speakerStatus'){
-      await chrome.storage.session.set({state:{...state,speakerStatus:m.value}});
-      await page(state.tab,'speakerStatus',{value:m.value}).catch(()=>{});
+      await chrome.storage.session.set({state:{...state,speakerStatus:m.value,backend:m.backend}});
+      await page(state.tab,'speakerStatus',{value:m.value,backend:m.backend}).catch(()=>{});
     }
     if (m.cmd === 'ready') {
       await status({...state, ready: true, reconnecting:false});
@@ -92,6 +92,22 @@ async function route(m, sender) {
     if (m.cmd === 'leave') await stop(state);
   }
 }
+// Offscreen documents cannot open native ports directly. Never forward
+// ports from a content script or from another extension page.
+chrome.runtime.onConnect?.addListener(client=>{
+  if(client.name!=='tingmu-speakers')return;
+  if(client.sender.url!==chrome.runtime.getURL('audio.html') || client.sender.tab){
+    client.disconnect();
+    return;
+  }
+  let host;
+  try { host=chrome.runtime.connectNative('com.tingmu.speakers'); }
+  catch { client.disconnect(); return; }
+  client.onDisconnect.addListener(()=>{void chrome.runtime.lastError;host.disconnect();});
+  host.onDisconnect.addListener(()=>{void chrome.runtime.lastError;client.disconnect();});
+  client.onMessage.addListener(m=>host.postMessage(m));
+  host.onMessage.addListener(m=>client.postMessage(m));
+});
 let chain = Promise.resolve();
 function serial(fn) {
   chain = chain.then(fn).catch(e => console.warn(e.message));
@@ -100,11 +116,13 @@ function serial(fn) {
 // Offscreen documents only have the runtime API. Forward live changes
 // through the same queue as start/stop, even if the popup has closed.
 chrome.storage.onChanged.addListener((changes, area) => {
-  if (area !== 'local' || !changes.speakerColors) return;
+  if (area !== 'local' || (!changes.speakerColors && !changes.enginePref)) return;
   serial(async () => {
     const state = await current();
-    if (state.active && await exists()) await off('speakerColors', {
-      sid:state.sid, enabled:changes.speakerColors.newValue === true
+    if(!state.active || !await exists())return;
+    const prefs=await chrome.storage.local.get({speakerColors:false,enginePref:'auto'});
+    await off('speakerColors', {
+      sid:state.sid, enabled:prefs.speakerColors===true, enginePref:prefs.enginePref
     });
   });
 });

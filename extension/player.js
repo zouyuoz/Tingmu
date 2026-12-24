@@ -42,6 +42,8 @@
     label>img{flex:none;width:24px;height:24px}
     label:has(select){white-space:nowrap}
     select{min-width:0;max-width:210px;text-overflow:ellipsis}
+    .engine{gap:6px}
+    #backend{font-size:12px}
     option,optgroup{background:#282828}
     summary{padding:14px 16px;cursor:pointer}
     textarea{display:block;width:calc(100% - 34px);margin:5px 17px 12px;border:1px solid #ffffff45;border-radius:8px;padding:8px;cursor:text;resize:vertical}
@@ -54,6 +56,12 @@
     <p role="status"></p>
     <div id="ranges"></div>
     <label>語者辨識 <small>Beta</small><small id="speakerStatus"></small><input id="speakerColors" type="checkbox" role="switch"></label>
+    <label class="engine">辨識引擎<small id="backend"></small><select id="enginePref" aria-label="辨識引擎">
+      <option value="auto">自動（優先 NPU）</option>
+      <option value="webgpu">WebGPU</option>
+      <option value="gpu">OpenVINO GPU</option>
+      <option value="npu">OpenVINO NPU</option>
+    </select></label>
     <label>翻譯成<select id="targetLanguage"></select></label>
     <details><summary>自訂詞庫</summary>
       <label for="members">成員名稱</label><textarea id="members" placeholder="名稱 / 別名，以逗號分隔"></textarea>
@@ -63,7 +71,7 @@
   </section>`;
   const $=id=>root.getElementById(id);
   const panel=root.querySelector('section'), note=root.querySelector('p');
-  const defaults={...captionAppearance.defaults,delaySeconds:0,targetLanguage:'zh-Hant',members:'',terms:''};
+  const defaults={...captionAppearance.defaults,enginePref:'auto',delaySeconds:0,targetLanguage:'zh-Hant',members:'',terms:''};
   const values={...defaults};
   const sliders=[
     ['fontScale','大小',25,200,25,'%'],['backgroundAlpha','背景',0,100,25,'%'],
@@ -79,7 +87,7 @@
   }
   function state(on,ready,message,delay){
     active=!!on;
-    if(!active)speakerStatus=null;
+    if(!active){speakerStatus=null;$('backend').textContent='';}
     showSpeaker();
     $('power').checked=active;
     $('state').textContent=active?(ready?(delay?'翻譯中 · 延遲 '+delay/1000+' 秒':'翻譯中 · 即時'):'連線中'):'';
@@ -98,7 +106,7 @@
     }
     $('speakerColors').checked=values.speakerColors;
     showSpeaker();
-    for(const id of ['targetLanguage','members','terms'])if(root.activeElement!==$(id))$(id).value=values[id];
+    for(const id of ['enginePref','targetLanguage','members','terms'])if(root.activeElement!==$(id))$(id).value=values[id];
   }
   function save(id,value){
     values[id]=value;
@@ -132,7 +140,7 @@
     for(const code of list)group.append(new Option(code+' · '+translationLanguages[code][0],code));
     $('targetLanguage').append(group);
   }
-  for(const id of ['members','terms','targetLanguage'])$(id).oninput=()=>save(id,$(id).value);
+  for(const id of ['enginePref','members','terms','targetLanguage'])$(id).oninput=()=>save(id,$(id).value);
   $('speakerColors').onchange=()=>save('speakerColors',$('speakerColors').checked);
   $('power').onchange=async e=>{
     if(!e.isTrusted || $('power').ariaDisabled==='true')return;
@@ -185,6 +193,8 @@
     }
   }
   chrome.runtime.onMessage.addListener(m=>{
+    if(m.cmd==='speakerStatus' || (m.cmd==='playerState' && m.speakerStatus))
+      $('backend').textContent=m.backend||'';
     if(m.cmd==='speakerStatus'){speakerStatus=m.value;showSpeaker();}
     if(m.cmd==='playerState' && m.speakerStatus)speakerStatus=m.speakerStatus;
     if(m.cmd==='playerState')state(m.active,m.ready,m.message,m.delay);
