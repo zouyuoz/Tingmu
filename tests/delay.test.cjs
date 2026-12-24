@@ -64,3 +64,29 @@ test('two reading slots do not block a scheduled cue',()=>{
   for(let seq=1;seq<=3;seq++)c.push({seq,scheduled:true,text:'a',final:true},seq*100);
   assert.equal(c.visible[1].seq,3);
 });
+test('speaker time follows a slower live stream without breaking 10 ms frame order',()=>{
+  const {tick,LocalSpeakers}=fixture();
+  const s=new LocalSpeakers(()=>{}),w=s.worker;
+  w.onmessage({data:{type:'ready'}});
+  const pcm=new ArrayBuffer(1024);
+  let last=-Infinity,steps=0;
+  for(let i=1;i<=9300;i++){
+    // 297.6 s of PCM in 300 s of wall time, with delivery jitter.
+    const now=i*300000/9300+(i%2?5:0);
+    tick(now);
+    s.feed(pcm,now);
+    if(!s.busy)continue;
+    const m=w.m;
+    assert.ok(m.at>last);
+    last=m.at+470;
+    const id=Math.floor(steps++/20)%2;
+    const probs=Float32Array.from({length:384},(_,j)=>+(j%8===id));
+    w.onmessage({data:{type:'scores',run:m.run,at:m.at,probs}});
+    if(steps%20===12)assert.equal(s.cue(steps),id);
+  }
+  assert.equal(steps,619);
+  assert.ok(Math.abs(s.clockErrorMs)<30);
+  assert.ok(300000-last<700);
+  s.reset();
+  assert.equal(s.clockErrorMs,0);
+});

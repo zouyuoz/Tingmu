@@ -142,6 +142,7 @@ class LocalSpeakers {
     this.used=0;
     this.first=true;
     this.last=0;
+    this.clockErrorMs=0;
   }
   stop(error) {
     this.diag?.finish(error);
@@ -176,6 +177,15 @@ class LocalSpeakers {
     this.diag?.packet();
     this.last=now;
     if (!this.used) this.at=now-pcm.length/16;
+    else {
+      // Match the capture clock to the same monotonic clock as caption arrivals.
+      // After the first step the buffer includes 256 samples of left FFT context.
+      const end=this.at+(this.used+pcm.length-(this.first?0:256))/16;
+      this.clockErrorMs=now-end;
+      // Smooth delivery jitter. At 15 packets/step, slew by at most 9 ms,
+      // preserving time order across the 10 ms probability frames.
+      this.at+=Math.max(-.6,Math.min(.6,this.clockErrorMs*.04));
+    }
     // Keep a short rolling pre-roll during initialization. Once streaming,
     // skip obsolete steps under pressure rather than resetting AOSC.
     if (!this.ready && this.used>=this.limit) {

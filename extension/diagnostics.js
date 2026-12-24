@@ -72,6 +72,8 @@ class SpeakerDiagnostics {
     const row={time:Date.now(),elapsedMs:Math.round(now-this.started),delayMs:this.delay,
       stage:this.stage,status,error,stepMs:this.times,busyMs,
       invalidPackets:this.invalidPackets,startedSteps:this.starts,rateWarning:now<this.rateUntil,
+      clockErrorMs:Math.round(engine?.clockErrorMs||0),
+      resultAgeMs:engine?.timeline?.frames.length?Math.round(now-engine.timeline.frames.at(-1).at):null,
       bufferedMs:Math.round((engine?.used||0)/16),droppedMs:this.dropped,
       inputMs:this.input,nonzeroMs:this.nonzero,voicedSteps:this.voiced,cues:this.cues,
       immediate:this.colored,repainted:this.repainted,expiredWhite:this.expired};

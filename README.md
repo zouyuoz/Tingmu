@@ -1,4 +1,4 @@
-# 聽幕 0.6.3 · YouTube 即時翻譯字幕
+# 聽幕 0.6.4 · YouTube 即時翻譯字幕
 
 聽幕在 Chrome 擷取目前選定的 YouTube 分頁音訊，直接連接 Gemini 4 Live Translate。影片保留原音，畫面顯示選定語言的字幕。無需 DGX、SSH、Start.cmd 或本機推論程式。
 
@@ -26,7 +26,7 @@
 
 在 Chrome 工具列開啟聽幕 → 關於 → 匯出語者診斷。最近 5 分鐘保存在背景頁記憶體，重開語者開關仍可匯出，重載擴充功能會清空。不含音訊、字幕、語者 ID、網址或金鑰。下載的 JSON 由使用者自行保管。
 
-每秒與階段切換時記一筆。time 是 Unix 毫秒，elapsedMs 從每次開啟語者辨識起算。stage 依序為 worker、adapter、load、warmup、ready。stepMs 是該區間各步往返耗時，含排程與資料處理，並非 GPU 使用率。busyMs 是當前步等待時間，bufferedMs 是暫存音訊長度，droppedMs 是跳過量。inputMs 和 nonzeroMs 分別統計收到的音訊及含非零樣本的封包長度。voicedSteps 是有機率達 0.6 的步數。cues、immediate、repainted、expiredWhite 分別統計新字幕、首次配色、補色與超過 650 ms 仍為白色的字幕。白字也可能是重疊或信心不足。error 僅保留錯誤分類。
+每秒與階段切換時記一筆。time 是 Unix 毫秒，elapsedMs 從每次開啟語者辨識起算。stage 依序為 worker、adapter、load、warmup、ready。clockErrorMs 為最近一包抵達時間與估計音訊末端的差值，resultAgeMs 為最近一幀語者結果距現在的毫秒數（含收音、前瞻和運算）。stepMs 是該區間各步往返耗時，含排程與資料處理，並非 GPU 使用率。busyMs 是當前步等待時間，bufferedMs 是暫存音訊長度，droppedMs 是跳過量。inputMs 和 nonzeroMs 分別統計收到的音訊及含非零樣本的封包長度。voicedSteps 是有機率達 0.6 的步數。cues、immediate、repainted、expiredWhite 分別統計新字幕、首次配色、補色與超過 650 ms 仍為白色的字幕。白字也可能是重疊或信心不足。error 僅保留錯誤分類。
 
 ## 語者辨識 Beta
 
@@ -38,7 +38,7 @@
 
 ## 從舊版更新
 
-1. 停止字幕，在 `chrome://extensions/` 找到「聽幕」，按重新載入，確認版本為 0.6.3。重新整理已開啟的 YouTube 分頁。已有金鑰可直接啟動，不用重新設定。
+1. 停止字幕，在 `chrome://extensions/` 找到「聽幕」，按重新載入，確認版本為 0.6.4。重新整理已開啟的 YouTube 分頁。已有金鑰可直接啟動，不用重新設定。
 2. 重新整理已開啟的 YouTube 分頁。第一次點工具列的聽幕，按「開始設定」。
 3. 在獨立設定頁貼入自己的 Gemini API 金鑰，按「驗證並儲存」。可使用原金鑰或從 [Google AI Studio](https://aistudio.google.com/api-keys) 建立一把。驗證僅測試連線，不傳音訊或自訂詞庫。失敗時原設定不變。
 4. 看到「連線成功」即可回到 YouTube 影片或直播，點聽幕，再按「啟動字幕」。之後只需這一步。若要更換或移除金鑰，右鍵點聽幕圖示，選「選項」。
