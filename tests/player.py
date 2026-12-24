@@ -45,7 +45,7 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp,sync_playwri
  p.keyboard.press('Tab')
  p.keyboard.press('ArrowRight')
  p.wait_for_timeout(300)
- assert s.evaluate("chrome.storage.local.get('fontScale')")['fontScale']==125
+ assert s.evaluate("chrome.storage.local.get('fontScale')")['fontScale']==150
  p.keyboard.press('Escape')
  assert btn.get_attribute('aria-expanded')=='false'
  p.locator('#movie_player').evaluate('el=>el.requestFullscreen()')

@@ -74,7 +74,7 @@
   const defaults={...captionAppearance.defaults,enginePref:'auto',delaySeconds:0,targetLanguage:'zh-Hant',members:'',terms:''};
   const values={...defaults};
   const sliders=[
-    ['fontScale','大小',25,200,25,'%'],['backgroundAlpha','背景',0,100,25,'%'],
+    ['fontScale','大小',0,captionAppearance.sizes.length-1,1,'%'],['backgroundAlpha','背景',0,100,25,'%'],
     ['fontWeight','字重',300,900,100,''],['delaySeconds','延遲',0,10,1,' 秒']
   ];
   let active=false, player, timer;
@@ -99,10 +99,12 @@
   function draw(){
     for(const [id,,min,max,,unit] of sliders){
       const el=$(id);
-      el.value=id==='fontWeight'?captionAppearance.weight(values):values[id];
+      el.value=id==='fontScale'?captionAppearance.stepFor(values[id]):
+        id==='fontWeight'?captionAppearance.weight(values):values[id];
       el.style.setProperty('--p',100*(el.value-min)/(max-min)+'%');
-      el.nextElementSibling.value=el.value+unit;
-      el.setAttribute('aria-valuetext',el.value+unit);
+      const label=(id==='fontScale'?captionAppearance.sizeAt(el.valueAsNumber):el.value)+unit;
+      el.nextElementSibling.value=label;
+      el.setAttribute('aria-valuetext',label);
     }
     $('speakerColors').checked=values.speakerColors;
     showSpeaker();
@@ -121,7 +123,7 @@
     const el=row.querySelector('input');
     Object.assign(el,{id,min,max,step});
     el.setAttribute('aria-label',name);
-    el.oninput=()=>save(id,el.valueAsNumber);
+    el.oninput=()=>save(id,id==='fontScale'?captionAppearance.sizeAt(el.valueAsNumber):el.valueAsNumber);
     $('ranges').append(row);
   }
   const optionIcons={

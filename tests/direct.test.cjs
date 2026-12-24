@@ -20,16 +20,18 @@ test('only Google can receive a connection from extension pages', () => {
     assert.doesNotMatch(read(file), /keyStore|indexedDB|auth_tokens/);
 });
 
-test('eight displayed sizes use square-root scaling', () => {
+test('YouTube menu steps match measured caption sizes at 480px height', () => {
   const a = vm.runInNewContext(read('appearance.js') + '\ncaptionAppearance');
-  for (const [step,value] of [25,50,75,100,125,150,175,200].entries()) {
+  for (const [step,value] of [50,75,100,150,200,300,400].entries()) {
     assert.equal(a.sizeAt(step), value);
     assert.equal(a.stepFor(value), step);
-    assert.equal(a.multiplier(value), Math.sqrt(value/100));
+    assert.equal(a.fontPixels(480,value).toFixed(4),[10.6667,16,21.3333,26.6667,32,37.3333,42.6667][step].toFixed(4));
   }
-  assert.equal(a.multiplier(87), Math.sqrt(0.75));
+  assert.equal(a.multiplier(87), 0.75);
   assert.equal(a.multiplier(undefined), 1);
-  assert.equal(a.multiplier(250), Math.SQRT2);
+  assert.equal(a.multiplier(125),1);
+  assert.equal(a.multiplier(25),0.5);
+  assert.equal(a.fontPixels(795,100).toFixed(4),'35.3333');
 });
 
 function fakeBrowser(status = 200) {

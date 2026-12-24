@@ -12,11 +12,11 @@ h1{font-size:13px;margin:0 6px;font-weight:bold}
 fieldset{min-width:0;margin:0;padding:8px 11px 7px;border:1px solid #b9b8aa;border-radius:4px;box-shadow:1px 1px white}
 legend{color:#0046af;padding:0 5px}
 #preview{display:grid;place-items:center;height:78px;margin-bottom:6px;border:1px solid #708295;box-shadow:1px 1px white,inset 1px 1px 2px #1236;background:url(hills.svg) center/cover}
-#sample{padding:1px 6px;color:white;text-shadow:0 1px 2px black}
+#sample{color:white;text-shadow:0 1px 2px black}
 .slider{display:grid;grid-template-columns:32px 43px 1fr;align-items:center;min-height:29px}
 output{font-size:12px;color:#304b78}
 input[type=range]{appearance:none;width:100%;height:28px;margin:0;cursor:pointer;--steps:4;background:transparent}
-#fontScale{--steps:7}#fontWeight{--steps:6}
+#fontScale{--steps:6}#fontWeight{--steps:6}
 input[type=range]::-webkit-slider-runnable-track{height:4px;border:1px solid;border-color:#84837d white white #84837d;background:#d6d3c7;box-shadow:inset 0 1px #aaa99d}
 input[type=range]::-webkit-slider-thumb{appearance:none;width:11px;height:21px;margin-top:-9px;background:transparent}
 

@@ -39,8 +39,7 @@
     if (!container || !host) return;
     const frame = container.getBoundingClientRect();
     if (!frame.width || !frame.height) return;
-    const base = Math.max(16, Math.min(64, frame.width * 0.028));
-    host.style.fontSize = base * captionAppearance.multiplier(appearance.fontScale) + 'px';
+    host.style.fontSize = captionAppearance.fontPixels(frame.height, appearance.fontScale) + 'px';
     const bar = container.querySelector('.ytp-chrome-bottom');
     if (bar !== controls) {
       if (controls) observer?.unobserve(controls);
@@ -157,11 +156,12 @@
     if (!matchMedia('(prefers-reduced-motion: reduce)').matches) host.style.transition = 'bottom 160ms ease-out';
     const root = host.attachShadow({mode:'closed'});
     const line = document.createElement('span');
-    line.style.cssText = 'font-family:"Microsoft JhengHei",sans-serif;line-height:1.52;padding:.07em .26em;box-decoration-break:clone;-webkit-box-decoration-break:clone;text-shadow:0 1px 2px black;overflow-wrap:anywhere;white-space:normal';
+    line.style.cssText = 'display:inline-block;vertical-align:top;max-width:100%;box-sizing:border-box;text-shadow:0 1px 2px black;overflow-wrap:anywhere;white-space:normal';
     lines = [line, line.cloneNode()];
     restyle();
     for (const span of lines) {
       const row = document.createElement('div');
+      row.style.lineHeight='0';
       row.append(span);
       root.append(row);
     }

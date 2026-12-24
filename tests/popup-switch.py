@@ -96,6 +96,24 @@ with tempfile.TemporaryDirectory(dir=work,ignore_cleanup_errors=True) as tmp,syn
     assert p.locator('#fontWeight').input_value()=='400'
     assert p.locator('#delaySeconds').input_value()=='8'
     p.locator('body').screenshot(path=work/'delay.png')
+    # YouTube's Chinese sample at player height 480. Normal font metrics
+    # can round differently by one CSS pixel between Chrome builds.
+    assert p.evaluate("""async()=>{
+      const a=captionAppearance, span=document.createElement('span');
+      span.textContent='字幕外觀範例';
+      span.style.display='inline-block';
+      document.body.append(span);
+      a.apply(span,a.defaults);
+      span.offsetHeight;
+      await document.fonts.ready;
+      const widths=[69,104,139,173,208,243,277], heights=[16,23,31,39,47,54,61];
+      const ok=a.sizes.every((n,i)=>{
+        span.style.fontSize=a.fontPixels(480,n)+'px';
+        return Math.abs(span.offsetWidth-widths[i])<=1 && Math.abs(span.offsetHeight-heights[i])<=1;
+      });
+      span.remove();
+      return ok;
+    }""")
     p.locator('#delaySeconds').press('Home')
     for field,key in [('fontWeight','End'),('fontScale','End'),('backgroundAlpha','Home')]:
         p.locator('#'+field).press(key)
@@ -105,9 +123,9 @@ with tempfile.TemporaryDirectory(dir=work,ignore_cleanup_errors=True) as tmp,syn
     assert p.evaluate("""()=>{
       const s=getComputedStyle(document.querySelector('#sample'));
       return [s.fontWeight,Math.round(parseFloat(s.fontSize)*100),s.backgroundColor,document.body.scrollWidth]
-    }""")==['900',2546,'rgba(0, 0, 0, 0)',374]
+    }""")==['900',3600,'rgba(8, 8, 8, 0)',374]
     for field,key in [('fontWeight','ArrowLeft'),('fontWeight','ArrowLeft'),('fontScale','Home'),
-                      *[('fontScale','ArrowRight')]*3,('backgroundAlpha','End'),('backgroundAlpha','ArrowLeft')]:
+                      *[('fontScale','ArrowRight')]*2,('backgroundAlpha','End'),('backgroundAlpha','ArrowLeft')]:
         p.locator('#'+field).press(key)
     sw.evaluate("""async()=>{
       await chrome.offscreen.createDocument({url:'audio.html',reasons:['USER_MEDIA','WORKERS'],justification:'Local switch test'});

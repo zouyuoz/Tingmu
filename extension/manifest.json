@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "聽幕 • YouTube 即時翻譯字幕",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "minimum_chrome_version": "116",
   "description": "用 Gemini 4 Live Translate 將 YouTube 原音翻譯成所選語言的字幕，並由本機 WebGPU 自動依語者分色。",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAtLZTER5iJz8/gXw904DAWsxc6vw6M1NvgjYmLkc3QHyv90laO09GY2wYsIhOeNx1REldcZIklzkax8bcLC3MP+sRwyRuTZfX3Q67+IR2Mq+LpeQqP+6PzbgKb3snHlTGVLaVy9lv/LAPdbFUM/Un96MVEk/W+nJu7sGtLi/u222GJTWnJ11HcMjc3l7ReOJzLkhSkSOToljeeJaHLXenVehGtH192dD61HY0bhbnUyB581XhtNfRo65BPyUXNm52554jWfbgdSL7A8DGjOauLpWs8hJOzESONgyQ0tMO8JFNa11uYhxi9wYA1kvURQEbCzEtP2tJbcn5u0zCiDWQ9wIDAQAB",
