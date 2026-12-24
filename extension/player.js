@@ -1,0 +1,179 @@
+(() => {
+  const button=document.createElement('button');
+  button.className='ytp-button tingmu-button';
+  button.type='button';
+  button.setAttribute('aria-label','聽幕');
+  button.setAttribute('aria-haspopup','dialog');
+  button.style.cssText='vertical-align:top;position:relative';
+  const icon=document.createElement('img');
+  icon.style.cssText='width:24px;height:20px;position:absolute;inset:0;margin:auto;pointer-events:none';
+  icon.alt='';
+  button.append(icon);
+  const host=document.createElement('div');
+  host.style.cssText='position:absolute;right:12px;bottom:68px;z-index:1100;max-width:calc(100% - 24px);pointer-events:auto';
+  const root=host.attachShadow({mode:'closed'});
+  root.innerHTML=`<style>
+    :host{all:initial;color-scheme:dark}
+    :host([hidden]){display:none!important}
+    *{box-sizing:border-box}
+    section{background:rgba(28,28,28,.96);color:#fff;font:14px/1.4 Roboto,"Noto Sans TC",sans-serif;
+      border-radius:14px;width:320px;max-width:100%;overflow:auto;overscroll-behavior:contain;
+      box-shadow:0 4px 22px #0005;scrollbar-width:thin;padding:6px 0}
+    header,label,footer{display:flex;align-items:center;gap:12px;min-height:41px;padding:0 17px}
+    header,footer{justify-content:space-between}
+    header{border-bottom:1px solid #ffffff26;font-size:16px;padding-bottom:5px}
+    footer{border-top:1px solid #ffffff26;padding-top:4px}
+    button,select,textarea{background:none;border:0;color:inherit;font:inherit;cursor:pointer}
+    button{border-radius:20px;padding:7px 10px}
+    button:hover,label:hover,summary:hover{background:#ffffff18}
+    button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid #7abfff}
+    #close{font-size:22px;line-height:20px;margin-right:-8px}
+    input,select{cursor:pointer;margin:0 0 0 auto}
+    input[type=checkbox]{appearance:none;border-radius:12px;background:#737373;width:36px;height:20px;padding:2px}
+    input[type=checkbox]:checked{background:#ff0033}
+    input[type=checkbox]:before{content:"";display:block;border-radius:50%;width:16px;height:16px;background:white;transition:transform .14s}
+    input[type=checkbox]:checked:before{transform:translateX(16px)}
+    input[type=range]{appearance:none;flex:1;min-width:0;height:28px;background:transparent}
+    input::-webkit-slider-runnable-track{height:4px;border-radius:3px;background:linear-gradient(to right,#ff0033 var(--p),#ffffff50 var(--p))}
+    input::-webkit-slider-thumb{appearance:none;width:14px;height:14px;background:#ff0033;border-radius:50%;margin-top:-5px}
+    input:hover::-webkit-slider-thumb{box-shadow:0 0 0 6px #ff003329}
+    output{width:45px;text-align:right;font-variant-numeric:tabular-nums}
+    small,footer,output{color:#ddd;font-size:13px}
+    select{max-width:210px;text-overflow:ellipsis}
+    option,optgroup{background:#282828}
+    summary{padding:10px 17px;cursor:pointer}
+    textarea{display:block;width:calc(100% - 34px);margin:5px 17px 12px;border:1px solid #ffffff45;border-radius:8px;padding:8px;cursor:text;resize:vertical}
+    p{padding:0 17px;color:#ffd395;font-size:13px}p:empty{display:none}
+    #state{margin-left:auto;color:#ddd;font-size:12px}
+  </style>
+  <section role="dialog" aria-label="聽幕設定">
+    <header><strong>聽幕</strong><span id="state"></span><button id="close" aria-label="關閉">×</button></header>
+    <label>即時翻譯<input id="power" role="switch" type="checkbox"></label>
+    <p role="status"></p>
+    <div id="ranges"></div>
+    <label>語者辨識 <small>Beta</small><input id="speakerColors" type="checkbox" role="switch"></label>
+    <label>翻譯成<select id="targetLanguage"></select></label>
+    <details><summary>自訂詞庫</summary>
+      <label for="members">成員名稱</label><textarea id="members" placeholder="名稱 / 別名，以逗號分隔"></textarea>
+      <label for="terms">自訂翻譯</label><textarea id="terms" placeholder="原文 = 譯名，每行一組"></textarea>
+    </details>
+    <footer>原音與詞庫送至 Gemini<button id="options">API 設定</button></footer>
+  </section>`;
+  const $=id=>root.getElementById(id);
+  const panel=root.querySelector('section'), note=root.querySelector('p');
+  const defaults={...captionAppearance.defaults,delaySeconds:0,targetLanguage:'zh-Hant',members:'',terms:''};
+  const values={...defaults};
+  const sliders=[
+    ['fontScale','大小',25,200,25,'%'],['backgroundAlpha','背景',0,100,25,'%'],
+    ['fontWeight','字重',300,900,100,''],['delaySeconds','延遲',0,10,1,' 秒']
+  ];
+  let active=false, player, timer;
+  const send=action=>chrome.runtime.sendMessage({target:'worker',cmd:'player',action});
+  function state(on,ready,message){
+    active=!!on;
+    $('power').checked=active;
+    $('state').textContent=active?(ready?'翻譯中':'連線中'):'';
+    icon.src=chrome.runtime.getURL(active?'SparkSubtitleOn.svg':'SparkSubtitleOff.svg');
+    button.title=active?'聽幕 · 翻譯中':'聽幕';
+    button.setAttribute('aria-label',button.title);
+    if(message!==undefined)note.textContent=message;
+  }
+  function draw(){
+    for(const [id,,min,max,,unit] of sliders){
+      const el=$(id);
+      el.value=id==='fontWeight'?captionAppearance.weight(values):values[id];
+      el.style.setProperty('--p',100*(el.value-min)/(max-min)+'%');
+      el.nextElementSibling.value=el.value+unit;
+      el.setAttribute('aria-valuetext',el.value+unit);
+    }
+    $('speakerColors').checked=values.speakerColors;
+    for(const id of ['targetLanguage','members','terms'])if(root.activeElement!==$(id))$(id).value=values[id];
+  }
+  function save(id,value){
+    values[id]=value;
+    draw();
+    chrome.storage.local.set({[id]:value});
+    if(['delaySeconds','targetLanguage','members','terms'].includes(id))
+      note.textContent=active?'變更會在下次啟動時套用。':values.delaySeconds?'延遲播放需從 Chrome 工具列授權擷取分頁。':'';
+  }
+  for(const [id,name,min,max,step] of sliders){
+    const row=document.createElement('label');
+    row.innerHTML=name+'<input type="range"><output></output>';
+    const el=row.querySelector('input');
+    Object.assign(el,{id,min,max,step});
+    el.setAttribute('aria-label',name);
+    el.oninput=()=>save(id,el.valueAsNumber);
+    $('ranges').append(row);
+  }
+  for(const [name,list] of [['常用',['zh-Hant','zh-Hans','en','ja','ko']],['全部語言',Object.keys(translationLanguages).sort()]]){
+    const group=document.createElement('optgroup');
+    group.label=name;
+    for(const code of list)group.append(new Option(code+' · '+translationLanguages[code][0],code));
+    $('targetLanguage').append(group);
+  }
+  for(const id of ['members','terms','targetLanguage'])$(id).oninput=()=>save(id,$(id).value);
+  $('speakerColors').onchange=()=>save('speakerColors',$('speakerColors').checked);
+  $('power').onchange=async e=>{
+    if(!e.isTrusted || $('power').ariaDisabled==='true')return;
+    $('power').ariaDisabled='true';
+    note.textContent='';
+    try{await send(active?'stop':'start');}
+    finally{$('power').ariaDisabled='false';$('power').checked=active;}
+  };
+  $('options').onclick=e=>{if(e.isTrusted)send('options');};
+  function show(open){
+    host.hidden=!open;
+    button.setAttribute('aria-expanded',String(open));
+    if(open){
+      panel.style.maxHeight=Math.max(80,player.clientHeight-82)+'px';
+      $('power').focus({preventScroll:true});
+    }
+  }
+  $('close').onclick=()=>{show(false);button.focus();};
+  button.onclick=e=>{e.stopPropagation();if(e.isTrusted)show(host.hidden);};
+  const abort=new AbortController();
+  for(const event of ['click','dblclick','pointerdown','mousedown','mouseup','wheel','keyup','keypress'])
+    host.addEventListener(event,e=>e.stopPropagation());
+  document.addEventListener('keydown',e=>{
+    if(host.hidden)return;
+    if(e.key==='Escape'){e.preventDefault();show(false);button.focus();}
+    else if(!e.composedPath().includes(host))return;
+    e.stopPropagation();
+  },{capture:true,signal:abort.signal});
+  document.addEventListener('pointerdown',e=>{
+    if(!e.composedPath().includes(host)&&!button.contains(e.target))show(false);
+  },{capture:true,signal:abort.signal});
+  function mount(){
+    if(!globalThis.chrome?.runtime?.id){
+      clearInterval(timer);abort.abort();button.remove();host.remove();return;
+    }
+    const next=/^\/(watch|live\/)/.test(location.pathname)&&document.querySelector('#movie_player');
+    const controls=next && next.querySelector('.ytp-right-controls');
+    if(!controls){button.remove();host.remove();player=null;return;}
+    if(player!==next || !button.isConnected || !host.isConnected){
+      player=next;
+      const anchor=controls.querySelector('.ytp-subtitles-button,.ytp-settings-button');
+      if(anchor)anchor.before(button);else controls.prepend(button);
+      player.append(host);
+      show(false);
+      send('state');
+    }
+    if(!host.hidden){
+      const limit=Math.max(80,player.clientHeight-82)+'px';
+      if(panel.style.maxHeight!==limit)panel.style.maxHeight=limit;
+    }
+  }
+  chrome.runtime.onMessage.addListener(m=>{
+    if(m.cmd==='playerState')state(m.active,m.ready,m.message);
+    if(m.cmd==='stop')state(false,false,m.message);
+  });
+  chrome.storage.onChanged.addListener((changes,area)=>{
+    if(area!=='local')return;
+    for(const id of Object.keys(defaults))if(changes[id])values[id]=changes[id].newValue??defaults[id];
+    draw();
+  });
+  chrome.storage.local.get(defaults).then(data=>{Object.assign(values,data);draw();});
+  state(false);
+  mount();
+  timer=setInterval(mount,900);
+})();

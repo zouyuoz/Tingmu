@@ -14,6 +14,7 @@ function close() {
   s.key = null;
   s.queue.length = 0;
   s.text.reset();
+  s.receive=null;
   if (s.node) s.node.port.onmessage = null;
   s.stream?.getTracks().forEach(track => track.stop());
   s.monitor?.close();
@@ -117,11 +118,12 @@ async function start(m) {
       close();
       return {ok:false, error:gemini.messages.missing};
     }
-    await capture(m, s);
+    if(m.direct)s.directTab=m.tab;
+    else await capture(m, s);
     if(s.delay)s.playout=new PlayoutQueue(s.delay,publish,
       (at,seq)=>s.speakers?.cue(seq,at) ?? null,
       ()=>fail(s,'無法載入語音偵測，請將延遲設成 0 秒再試。'));
-    s.node.port.onmessage = ({data}) => {
+    s.receive = ({data}) => {
       if (active !== s) return;
       s.frame.set(new Uint8Array(data), s.used);
       s.playout?.feed(data,performance.now());
@@ -137,6 +139,7 @@ async function start(m) {
         s.queue.push(s.frame.slice());
       }
     };
+    if(s.node)s.node.port.onmessage=s.receive;
     s.idleTimer = setInterval(() => {
       if (s.ready && performance.now() - s.lastAudio > 180000) fail(s, gemini.messages.silence);
     }, 5000);
@@ -149,6 +152,13 @@ async function start(m) {
   }
 }
 chrome.runtime.onMessage.addListener((m, sender, reply) => {
+  if(m.target==='playerPCM'){
+    if(active?.directTab && sender.tab?.id===active.directTab && sender.frameId===0 &&
+       m.sid===active.sid && m.pcm.length===1368){
+      active.receive?.({data:Uint8Array.from(atob(m.pcm),c=>c.charCodeAt(0))});
+    }
+    return;
+  }
   if (m.target !== 'off' || sender.url !== chrome.runtime.getURL('worker.js')) return;
   if (m.cmd === 'start') {
     start(m).then(reply);

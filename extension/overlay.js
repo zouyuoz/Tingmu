@@ -100,7 +100,31 @@
   }
   function leave() { if (attached) { stop(); send('leave'); } }
   function check() { if (attached && (key() !== id || video() !== attached)) leave(); }
+  let trackSession;
+  async function captureTrack(sid){
+    const stream=attached.captureStream();
+    const session=trackSession={stream};
+    stream.getVideoTracks().forEach(t=>t.stop());
+    const track=stream.getAudioTracks()[0];
+    if(!track)throw Error('No audio');
+    track.onended=()=>{if(trackSession===session)send('trackEnded');};
+    const ctx=session.ctx=new AudioContext({sampleRate:16000});
+    await ctx.audioWorklet.addModule(chrome.runtime.getURL('pcm.js'));
+    if(trackSession!==session)return;
+    const node=new AudioWorkletNode(ctx,'pcm',{channelCount:1,channelCountMode:'explicit'});
+    node.port.onmessage=({data})=>{
+      if(trackSession!==session || !connected())return;
+      const pcm=btoa(String.fromCharCode(...new Uint8Array(data)));
+      chrome.runtime.sendMessage({target:'playerPCM',sid,pcm}).catch(()=>{});
+    };
+    ctx.createMediaStreamSource(stream).connect(node).connect(ctx.destination);
+    await ctx.resume();
+  }
   function stop() {
+    const session=trackSession;
+    trackSession=null;
+    session?.stream.getTracks().forEach(t=>t.stop());
+    session?.ctx?.close();
     delayed?.close();
     delayed=null;
     clearInterval(timer);
@@ -159,6 +183,10 @@
       // An idle video may not fire another media event after extension reload.
       if (m.delay) delayed=new DelayedVideo(attached,container,m.delay,()=>send('videoFailed'));
       timer = setInterval(connected, 1000);
+      if(m.direct){
+        captureTrack(m.sid).then(()=>reply(true),()=>{stop();reply(false);});
+        return true;
+      }
     }
     if (m.cmd === 'stop') stop();
     if (m.cmd === 'caption' && attached && m.epoch === epoch) {

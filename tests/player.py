@@ -1,0 +1,51 @@
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+import tempfile,shutil
+base=Path(__file__).resolve().parents[1]
+with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp,sync_playwright() as pw:
+ ext=Path(tmp)/'ext'
+ shutil.copytree(base/'extension',ext,ignore=shutil.ignore_patterns('diar','menu-fonts'))
+ for f,code in [('worker.js','keyStore.exists=async()=>true;'),('audio.js',"""keyStore.read=async()=>'fixture';
+ let frames=0;gemini.connect=(k,t,h)=>{setTimeout(h.ready,10);return {send:b=>{if(b.some(x=>x))frames++},close(){}}};
+ chrome.runtime.onMessage.addListener((m,s,r)=>{if(m.probe)r(frames)});""")]:
+  with (ext/f).open('a') as out:out.write('\n'+code)
+ c=pw.chromium.launch_persistent_context(Path(tmp)/'profile',channel='chromium',headless=True,args=['--mute-audio','--autoplay-policy=no-user-gesture-required','--disable-extensions-except='+str(ext),'--load-extension='+str(ext)])
+ s=c.service_workers[0] if c.service_workers else c.wait_for_event('serviceworker')
+ p=c.new_page()
+ p.on('pageerror',lambda e:print(str(e)[:100]))
+ import io,wave
+ buf=io.BytesIO()
+ with wave.open(buf,'wb') as w:
+  w.setparams((1,2,16000,0,'NONE','NONE'))
+  w.writeframes((base/'av-lab/local/116.pcm').read_bytes()[:640000])
+ p.route('https://www.youtube.com/**',lambda r:r.fulfill(content_type='audio/wav',body=buf.getvalue()) if r.request.url.endswith('.wav') else r.fulfill(content_type='text/html',body='''<!doctype html><style>#movie_player{position:relative;width:800px;height:500px;background:#345}.ytp-right-controls{position:absolute;bottom:8px;right:15px}.ytp-button{background:none;color:white;border:none;width:48px;height:48px}</style><div id="movie_player"><video src="/fixture.wav" autoplay loop></video><div class="ytp-right-controls"><button class="ytp-button ytp-subtitles-button">CC</button></div></div>'''))
+ p.goto('https://www.youtube.com/watch?v=eNZuRxFAI8w&t=121s',wait_until='domcontentloaded')
+ p.wait_for_timeout(1200)
+ btn=p.locator('.tingmu-button')
+ p.mouse.move(250,220)
+ assert btn.count()==1
+ assert btn.evaluate("b=>b.nextElementSibling.classList.contains('ytp-subtitles-button')")
+ btn.click(timeout=4000)
+ p.keyboard.press('Space')
+ p.wait_for_timeout(2400)
+ assert s.evaluate('current()')['ready']
+ assert s.evaluate("chrome.runtime.sendMessage({probe:true})")>0
+ assert btn.locator('img').get_attribute('src').endswith('On.svg')
+ p.locator('#movie_player').screenshot(path=str(base/'.test-output/player.png'))
+ p.keyboard.press('Space')
+ p.wait_for_timeout(350)
+ assert not s.evaluate("current()").get('active')
+ assert btn.locator('img').get_attribute('src').endswith('Off.svg')
+ p.keyboard.press('Tab')
+ p.keyboard.press('ArrowRight')
+ p.wait_for_timeout(300)
+ assert s.evaluate("chrome.storage.local.get('fontScale')")['fontScale']==125
+ p.keyboard.press('Escape')
+ assert btn.get_attribute('aria-expanded')=='false'
+ p.locator('#movie_player').evaluate('el=>el.requestFullscreen()')
+ p.wait_for_timeout(400)
+ btn.click()
+ assert btn.get_attribute('aria-expanded')=='true'
+ assert p.evaluate("document.fullscreenElement.id")== 'movie_player'
+ print('Player capture, toggles, size and fullscreen passed')
+ c.close()
