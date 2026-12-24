@@ -16,7 +16,13 @@ const captionAppearance = {
   },
   apply(element, settings) {
     element.style.backgroundColor = `rgba(0, 0, 0, ${settings.backgroundAlpha / 100})`;
-    element.style.fontFamily = '"Noto Sans TC","Microsoft JhengHei",sans-serif';
+    // Windows may expose only named instances when matching the system family.
+    // Register the installed variable face once with its full weight range.
+    if (!this.localTC && typeof FontFace !== 'undefined') {
+      this.localTC = new FontFace('Tingmu Caption TC', 'local("Noto Sans TC")', {weight:'100 900'});
+      document.fonts.add(this.localTC);
+    }
+    element.style.fontFamily = '"Tingmu Caption TC","Noto Sans TC","Microsoft JhengHei",sans-serif';
     element.style.fontWeight = String(this.weight(settings));
   }
 };
