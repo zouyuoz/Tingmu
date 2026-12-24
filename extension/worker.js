@@ -4,7 +4,7 @@ const current = async () => (await chrome.storage.session.get('state')).state ||
 const page = (id, cmd, data = {}) => chrome.tabs.sendMessage(id, {cmd, ...data});
 async function status(state) {
   await chrome.storage.session.set({state});
-  if(state.tab)await page(state.tab,'playerState',{active:true,ready:state.ready}).catch(()=>{});
+  if(state.tab)await page(state.tab,'playerState',{active:true,ready:state.ready,delay:state.delay}).catch(()=>{});
   await chrome.action.setBadgeBackgroundColor({color: '#126956'});
   await chrome.action.setBadgeText({text: state.active ? (state.ready ? '中' : '…') : ''});
 }
@@ -34,8 +34,8 @@ async function start({tab, terms, members, inPlayer}) {
   const streamId = direct ? null : await chrome.tabCapture.getMediaStreamId({targetTabId: tab}).catch(() => {
     throw Error('請在影片分頁點選工具列的聽幕圖示，並確認沒有其他擴充功能正在擷取。');
   });
-  await status({active: true, tab, sid});
   const delay=Number.isInteger(delaySeconds)?Math.max(0,Math.min(10,delaySeconds))*1000:0;
+  await status({active:true,tab,sid,delay});
   if (!(await page(tab, 'start',{delay,direct,sid}))) throw Error(direct?'無法讀取影片音軌，請改從 Chrome 工具列啟動聽幕。':'播放器已變更，請重試。');
   const {speakerColors,targetLanguage} = await chrome.storage.local.get({speakerColors:false,targetLanguage:'zh-Hant'});
   const reply = await off('start', {streamId, direct, tab, terms, members, delay, sid, speakerColors, targetLanguage});
@@ -49,7 +49,7 @@ async function route(m, sender) {
   const tab=sender.tab?.id;
   if(tab && sender.frameId===0 && sender.origin==='https://www.youtube.com' && m.cmd==='player'){
     const mine=state.active && state.tab===tab;
-    const show=message=>page(tab,'playerState',{active:!!mine,ready:state.ready,message});
+    const show=message=>page(tab,'playerState',{active:!!mine,ready:state.ready,delay:state.delay,message});
     if(m.action==='options')return chrome.runtime.openOptionsPage();
     if(m.action==='stop' && mine)return stop(state);
     if(m.action!=='start')return show();

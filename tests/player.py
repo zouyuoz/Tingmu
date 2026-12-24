@@ -18,7 +18,7 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp,sync_playwri
  with wave.open(buf,'wb') as w:
   w.setparams((1,2,16000,0,'NONE','NONE'))
   w.writeframes((base/'av-lab/local/116.pcm').read_bytes()[:640000])
- p.route('https://www.youtube.com/**',lambda r:r.fulfill(content_type='audio/wav',body=buf.getvalue()) if r.request.url.endswith('.wav') else r.fulfill(content_type='text/html',body='''<!doctype html><style>#movie_player{position:relative;width:800px;height:500px;background:#345}.ytp-right-controls{position:absolute;bottom:8px;right:15px}.ytp-button{background:none;color:white;border:none;width:48px;height:48px}</style><div id="movie_player"><video src="/fixture.wav" autoplay loop></video><div class="ytp-right-controls"><button class="ytp-button ytp-subtitles-button">CC</button></div></div>'''))
+ p.route('https://www.youtube.com/**',lambda r:r.fulfill(content_type='audio/wav',body=buf.getvalue()) if r.request.url.endswith('.wav') else r.fulfill(content_type='text/html',body='''<!doctype html><style>#movie_player{position:relative;width:800px;height:600px;background:#345}.ytp-right-controls{position:absolute;bottom:8px;right:15px}.ytp-button{background:none;color:white;border:none;width:48px;height:48px}</style><div id="movie_player"><video src="/fixture.wav" autoplay loop></video><div class="ytp-right-controls"><button class="ytp-button ytp-subtitles-button">CC</button></div></div>'''))
  p.goto('https://www.youtube.com/watch?v=eNZuRxFAI8w&t=121s',wait_until='domcontentloaded')
  p.wait_for_timeout(1200)
  btn=p.locator('.tingmu-button')
@@ -26,11 +26,15 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp,sync_playwri
  assert btn.count()==1
  assert btn.evaluate("b=>b.nextElementSibling.classList.contains('ytp-subtitles-button')")
  btn.click(timeout=4000)
+ p.locator('#movie_player').screenshot(path=str(base/'.test-output/player-off.png'))
  p.keyboard.press('Space')
  p.wait_for_timeout(2400)
  assert s.evaluate('current()')['ready']
  assert s.evaluate("chrome.runtime.sendMessage({probe:true})")>0
  assert btn.locator('img').get_attribute('src').endswith('On.svg')
+ assert s.evaluate('current()')['delay']==0
+ assert p.locator('#movie_player > canvas').count()==0
+ assert btn.locator('img').bounding_box()['width']==27
  p.locator('#movie_player').screenshot(path=str(base/'.test-output/player.png'))
  p.keyboard.press('Space')
  p.wait_for_timeout(350)

@@ -6,7 +6,7 @@
   button.setAttribute('aria-haspopup','dialog');
   button.style.cssText='vertical-align:top;position:relative';
   const icon=document.createElement('img');
-  icon.style.cssText='width:24px;height:20px;position:absolute;inset:0;margin:auto;pointer-events:none';
+  icon.style.cssText='width:27px;height:22.5px;position:absolute;inset:0 0 3px 4px;margin:auto;pointer-events:none';
   icon.alt='';
   button.append(icon);
   const host=document.createElement('div');
@@ -16,35 +16,35 @@
     :host{all:initial;color-scheme:dark}
     :host([hidden]){display:none!important}
     *{box-sizing:border-box}
-    section{background:rgba(28,28,28,.96);color:#fff;font:14px/1.4 Roboto,"Noto Sans TC",sans-serif;
-      border-radius:14px;width:320px;max-width:100%;overflow:auto;overscroll-behavior:contain;
-      box-shadow:0 4px 22px #0005;scrollbar-width:thin;padding:6px 0}
-    header,label,footer{display:flex;align-items:center;gap:12px;min-height:41px;padding:0 17px}
+    section{background:rgba(0,0,0,.66);color:#fff;font:500 14px/20px Roboto,Arial,"Microsoft JhengHei",sans-serif;
+      border-radius:12px;width:312px;max-width:100%;overflow:auto;overscroll-behavior:contain;
+      scrollbar-width:thin;padding:8px 0}
+    header,label,footer{display:flex;align-items:center;gap:12px;min-height:48px;padding:0 16px}
     header,footer{justify-content:space-between}
-    header{border-bottom:1px solid #ffffff26;font-size:16px;padding-bottom:5px}
-    footer{border-top:1px solid #ffffff26;padding-top:4px}
+    header{border-bottom:1px solid #ffffff26;font-size:14px}
+    footer{border-top:1px solid #ffffff26}
     button,select,textarea{background:none;border:0;color:inherit;font:inherit;cursor:pointer}
     button{border-radius:20px;padding:7px 10px}
     button:hover,label:hover,summary:hover{background:#ffffff18}
     button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid #7abfff}
     #close{font-size:22px;line-height:20px;margin-right:-8px}
     input,select{cursor:pointer;margin:0 0 0 auto}
-    input[type=checkbox]{appearance:none;border-radius:12px;background:#737373;width:36px;height:20px;padding:2px}
-    input[type=checkbox]:checked{background:#ff0033}
-    input[type=checkbox]:before{content:"";display:block;border-radius:50%;width:16px;height:16px;background:white;transition:transform .14s}
-    input[type=checkbox]:checked:before{transform:translateX(16px)}
+    input[type=checkbox]{appearance:none;border-radius:12px;background:#ffffff40;width:40px;height:24px;padding:2px}
+    input[type=checkbox]:checked{background:#ffffff66}
+    input[type=checkbox]:before{content:"";display:block;border-radius:50%;width:20px;height:20px;background:#ffffffb3;box-shadow:0 1px 4px #0006;transition:transform .14s}
+    input[type=checkbox]:checked:before{background:white;transform:translateX(16px)}
     input[type=range]{appearance:none;flex:1;min-width:0;height:28px;background:transparent}
-    input::-webkit-slider-runnable-track{height:4px;border-radius:3px;background:linear-gradient(to right,#ff0033 var(--p),#ffffff50 var(--p))}
-    input::-webkit-slider-thumb{appearance:none;width:14px;height:14px;background:#ff0033;border-radius:50%;margin-top:-5px}
-    input:hover::-webkit-slider-thumb{box-shadow:0 0 0 6px #ff003329}
+    input::-webkit-slider-runnable-track{height:2px;background:linear-gradient(to right,white var(--p),#ffffff38 var(--p));box-shadow:0 1px 2px #0004}
+    input::-webkit-slider-thumb{appearance:none;width:12px;height:12px;background:white;box-shadow:0 1px 4px #0008;border-radius:50%;margin-top:-5px}
+    input:hover::-webkit-slider-thumb{box-shadow:0 1px 4px #0008,0 0 0 5px #ffffff20}
     output{width:45px;text-align:right;font-variant-numeric:tabular-nums}
-    small,footer,output{color:#ddd;font-size:13px}
+    small,footer,output,select{color:#ffffffbd;font-size:14px}
     select{max-width:210px;text-overflow:ellipsis}
     option,optgroup{background:#282828}
-    summary{padding:10px 17px;cursor:pointer}
+    summary{padding:14px 16px;cursor:pointer}
     textarea{display:block;width:calc(100% - 34px);margin:5px 17px 12px;border:1px solid #ffffff45;border-radius:8px;padding:8px;cursor:text;resize:vertical}
     p{padding:0 17px;color:#ffd395;font-size:13px}p:empty{display:none}
-    #state{margin-left:auto;color:#ddd;font-size:12px}
+    #state{margin-left:auto;color:#ddd;font-size:13px}
   </style>
   <section role="dialog" aria-label="聽幕設定">
     <header><strong>聽幕</strong><span id="state"></span><button id="close" aria-label="關閉">×</button></header>
@@ -69,10 +69,10 @@
   ];
   let active=false, player, timer;
   const send=action=>chrome.runtime.sendMessage({target:'worker',cmd:'player',action});
-  function state(on,ready,message){
+  function state(on,ready,message,delay){
     active=!!on;
     $('power').checked=active;
-    $('state').textContent=active?(ready?'翻譯中':'連線中'):'';
+    $('state').textContent=active?(ready?(delay?'翻譯中 · 延遲 '+delay/1000+' 秒':'翻譯中 · 即時'):'連線中'):'';
     icon.src=chrome.runtime.getURL(active?'SparkSubtitleOn.svg':'SparkSubtitleOff.svg');
     button.title=active?'聽幕 · 翻譯中':'聽幕';
     button.setAttribute('aria-label',button.title);
@@ -164,7 +164,7 @@
     }
   }
   chrome.runtime.onMessage.addListener(m=>{
-    if(m.cmd==='playerState')state(m.active,m.ready,m.message);
+    if(m.cmd==='playerState')state(m.active,m.ready,m.message,m.delay);
     if(m.cmd==='stop')state(false,false,m.message);
   });
   chrome.storage.onChanged.addListener((changes,area)=>{
