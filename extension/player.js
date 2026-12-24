@@ -29,7 +29,7 @@
     button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid #7abfff}
     #close{font-size:22px;line-height:20px;margin-right:-8px}
     input,select{cursor:pointer;margin:0 0 0 auto}
-    input[type=checkbox]{appearance:none;border-radius:12px;background:#ffffff40;width:40px;height:24px;padding:2px}
+    input[type=checkbox]{appearance:none;border-radius:12px;background:rgb(0 0 0 / 30%);width:40px;height:24px;padding:2px}
     input[type=checkbox]:checked{background:#ffffff66}
     input[type=checkbox]:before{content:"";display:block;border-radius:50%;width:20px;height:20px;background:#ffffffb3;box-shadow:0 1px 4px #0006;transition:transform .14s}
     input[type=checkbox]:checked:before{background:white;transform:translateX(16px)}
