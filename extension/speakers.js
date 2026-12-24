@@ -135,6 +135,7 @@ class LocalSpeakers {
   }
   reset() {
     this.run++;
+    if(this.diag)this.diag.creditMs=0;
     this.timeline=new SpeakerTimeline();
     this.cues=new Map();
     this.buffer=new Int16Array(this.limit+8192);
@@ -169,22 +170,22 @@ class LocalSpeakers {
   }
   feed(data,now=performance.now()) {
     if (!this.worker) return;
-    if(this.diag)this.diag.input+=32;
     const pcm=new Int16Array(data);
     if(this.diag && pcm.some(x=>x!==0))this.diag.nonzero+=32;
     if (this.last && now-this.last>500) this.reset();
+    this.diag?.packet();
     this.last=now;
     if (!this.used) this.at=now-pcm.length/16;
     // Keep a short rolling pre-roll during initialization. Once streaming,
     // skip obsolete steps under pressure rather than resetting AOSC.
     if (!this.ready && this.used>=this.limit) {
       this.buffer.copyWithin(0,512,this.used);
-      if(this.diag)this.diag.dropped+=32;
+      this.diag?.skip(32);
       this.used-=512;
       this.at+=32;
     } else if (this.ready && this.used>=this.limit) {
       this.buffer.copyWithin(0,7680,this.used);
-      if(this.diag)this.diag.dropped+=480;
+      this.diag?.skip(480);
       this.used-=7680;
       this.at+=480;
     }

@@ -15,14 +15,14 @@ test('speaker log detects slow steps, recovery, failure and five-minute expiry',
   assert.equal(d.status,'暖機中');
   d.progress('ready');
   function step(ms){
-    d.begin(); t+=ms; d.engine.last=t;
+    for(let i=0;i<15;i++)d.packet(); d.begin(); t+=ms; d.engine.last=t;
     d.result([.9]); d.sample();
   }
   step(600);step(600);step(600);
   assert.equal(d.status,'效能不足');
   for(let i=0;i<5;i++)step(200);
   assert.equal(d.status,'運作中');
-  d.begin(); t+=1600;d.sample();
+  for(let i=0;i<15;i++)d.packet(); d.begin(); t+=1600;d.sample();
   assert.equal(d.status,'效能不足');
   d.finish('step-timeout');
   assert.equal(states.at(-1),'失敗');

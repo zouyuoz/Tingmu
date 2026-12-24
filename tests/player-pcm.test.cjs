@@ -1,0 +1,63 @@
+const test=require('node:test'),assert=require('node:assert/strict');
+const fs=require('node:fs'),vm=require('node:vm');
+function fixture(){
+  let t=1;
+  const listeners=[],sent=[];
+  const ctx=vm.createContext({
+    atob,ArrayBuffer,Uint8Array,Int16Array,performance:{now:()=>t},
+    setTimeout(){},clearTimeout(){},setInterval(){},clearInterval(){},
+    chrome:{runtime:{getURL:x=>x,onMessage:{addListener:f=>listeners.push(f)},sendMessage:async()=>{}}},
+    Worker:class{postMessage(m){this.job=m}},
+    LiveText:class{},keyStore:{read:async()=>true},
+    gemini:{connect(k,terms,h){h.ready();return {send:b=>sent.push(Buffer.from(b))}}}
+  });
+  for(const name of ['diagnostics','speakers','audio']){
+    vm.runInContext(fs.readFileSync(__dirname+'/../extension/'+name+'.js','utf8'),ctx);
+  }
+  const api=vm.runInContext('({start,session:()=>active})',ctx);
+  return {...api,sent,advance:ms=>t+=ms,send:pcm=>listeners.at(-1)(
+    {target:'playerPCM',sid:'s',pcm},{tab:{id:7},frameId:0})};
+}
+test('player PCM stays signed, 512 samples per packet, identical to toolbar',async()=>{
+  const f=fixture();
+  assert.ok((await f.start({sid:'s',tab:7,direct:true,speakerColors:true})).ok);
+  const s=f.session(),engine=s.speakers,w=engine.worker,d=engine.diag;
+  const pcm=Int16Array.from({length:512},(_,i)=>128*i-32768);
+  const bytes=Buffer.from(pcm.buffer),encoded=bytes.toString('base64');
+  for(const bad of [null,'!'.repeat(1368),Buffer.alloc(1025).toString('base64')])f.send(bad);
+  for(const data of [new Uint8Array(1024),new ArrayBuffer(1022)])s.receive({data});
+  assert.equal(d.invalidPackets,5);
+  assert.equal(s.used,0);
+  assert.equal(engine.used,0);
+  d.sample();assert.equal(d.status,'音訊格式異常');
+  f.advance(6000);
+  w.onmessage({data:{type:'ready'}});
+  for(let i=0;i<5394;i++){
+    f.advance(32);
+    if(i%2)f.send(encoded);else s.receive({data:pcm.buffer});
+    if(w.job){
+      const {pcm:window,at,run}=w.job;
+      if(!i || !d.times.length)assert.deepEqual(window.slice(0,512),pcm);
+      w.job=null;
+      w.onmessage({data:{type:'scores',at,run,probs:new Float32Array(384)}});
+    }
+  }
+  assert.equal(d.input,172608);
+  assert.equal(d.starts,359);
+  assert.equal(d.rateUntil,0);
+  assert.equal(f.sent.length,1798);
+  assert.deepEqual(f.sent[0],Buffer.concat([bytes,bytes,bytes]));
+});
+test('warm-up backlog is allowed, excess steps trigger a temporary warning',async()=>{
+  const f=fixture();
+  await f.start({sid:'s',tab:7,direct:true,speakerColors:true});
+  const d=f.session().speakers.diag;
+  d.progress('ready');
+  for(let i=0;i<150;i++)d.packet();
+  d.skip(480);
+  for(let i=0;i<9;i++){d.begin();d.result([0]);}
+  d.sample();assert.equal(d.rateUntil,0);
+  for(let i=0;i<2;i++){d.begin();d.result([0]);}
+  d.sample();assert.equal(d.status,'推論頻率異常');
+  f.advance(5100);d.sample();assert.equal(d.status,'等待音訊');
+});

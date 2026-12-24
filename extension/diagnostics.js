@@ -10,6 +10,8 @@ class SpeakerDiagnostics {
     this.report=report;
     this.started=performance.now();
     this.recent=[];
+    this.creditMs=0;
+    this.rateUntil=this.invalidUntil=0;
     this.stage='worker';
     this.resetCounts();
     this.sample();
@@ -17,13 +19,37 @@ class SpeakerDiagnostics {
   }
   resetCounts(){
     this.times=[];
+    this.starts=this.invalidPackets=0;
     this.dropped=this.voiced=this.colored=this.repainted=this.expired=this.cues=this.input=this.nonzero=0;
   }
   progress(stage){
     this.stage=stage;
     this.sample();
   }
-  begin(){this.inFlight=performance.now();}
+  invalidPacket(){
+    if(this.finished)return;
+    this.invalidPackets++;
+    this.invalidUntil=performance.now()+5000;
+  }
+  packet(){
+    this.input+=32;
+    this.creditMs+=32;
+  }
+  skip(ms){
+    this.dropped+=ms;
+    this.creditMs-=ms;
+  }
+  begin(){
+    this.inFlight=performance.now();
+    this.starts++;
+    // Account for queued PCM across reporting intervals, including warm-up.
+    // Two excess 480 ms steps are enough to flag a sustained mismatch.
+    this.creditMs-=480;
+    if(this.creditMs<=-960){
+      this.rateUntil=this.inFlight+5000;
+      this.creditMs=0;
+    }
+  }
   result(probs){
     const now=performance.now();
     const ms=Math.round(now-this.inFlight);
@@ -39,11 +65,13 @@ class SpeakerDiagnostics {
     const slow=busyMs>1500 || (this.recent.length>=3 &&
       this.recent.reduce((a,b)=>a+b,0)>480*this.recent.length);
     const status=error?'失敗':this.stage==='off'?'已關閉':
+      now<this.invalidUntil?'音訊格式異常':now<this.rateUntil?'推論頻率異常':
       this.stage!=='ready'?'暖機中':slow?'效能不足':
       !engine?.last || now-engine.last>1500?'等待音訊':
       !this.recent.length?'首輪推論':'運作中';
     const row={time:Date.now(),elapsedMs:Math.round(now-this.started),delayMs:this.delay,
       stage:this.stage,status,error,stepMs:this.times,busyMs,
+      invalidPackets:this.invalidPackets,startedSteps:this.starts,rateWarning:now<this.rateUntil,
       bufferedMs:Math.round((engine?.used||0)/16),droppedMs:this.dropped,
       inputMs:this.input,nonzeroMs:this.nonzero,voicedSteps:this.voiced,cues:this.cues,
       immediate:this.colored,repainted:this.repainted,expiredWhite:this.expired};

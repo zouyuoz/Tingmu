@@ -1,4 +1,13 @@
 let active;
+// Both capture paths deliver 32 ms of mono signed PCM16 at 16 kHz.
+const packetBytes=512*Int16Array.BYTES_PER_ELEMENT;
+function decodePlayerPCM(encoded){
+  if(typeof encoded!=='string' || encoded.length!==4*Math.ceil(packetBytes/3))return null;
+  try{
+    // Pass the buffer, not the byte view: Int16Array(view) widens each byte.
+    return Uint8Array.from(atob(encoded),c=>c.charCodeAt(0)).buffer;
+  }catch{return null;}
+}
 function notify(s, cmd, data = {}) {
   if (active === s) chrome.runtime.sendMessage({target:'worker', sid:s.sid, cmd, ...data}).catch(() => {});
 }
@@ -127,6 +136,10 @@ async function start(m) {
       ()=>fail(s,'無法載入語音偵測，請將延遲設成 0 秒再試。'));
     s.receive = ({data}) => {
       if (active !== s) return;
+      if(!(data instanceof ArrayBuffer) || data.byteLength!==packetBytes){
+        s.speakers?.diag?.invalidPacket();
+        return;
+      }
       s.frame.set(new Uint8Array(data), s.used);
       s.playout?.feed(data,performance.now());
       s.speakers?.feed(data);
@@ -156,8 +169,8 @@ async function start(m) {
 chrome.runtime.onMessage.addListener((m, sender, reply) => {
   if(m.target==='playerPCM'){
     if(active?.directTab && sender.tab?.id===active.directTab && sender.frameId===0 &&
-       m.sid===active.sid && m.pcm.length===1368){
-      active.receive?.({data:Uint8Array.from(atob(m.pcm),c=>c.charCodeAt(0))});
+       m.sid===active.sid){
+      active.receive?.({data:decodePlayerPCM(m.pcm)});
     }
     return;
   }

@@ -96,7 +96,7 @@ let speakerStatus;
 function showSpeaker(){
   const label=$('speakerStatus');
   label.textContent=!$('speakerColors').checked?'已關閉':!active?'待機':speakerStatus||'啟動中';
-  label.style.color=['失敗','效能不足'].includes(label.textContent)?'#b73900':'';
+  label.style.color=['失敗','效能不足','音訊格式異常','推論頻率異常'].includes(label.textContent)?'#b73900':'';
 }
 $('exportLog').onclick=async()=>{
   const log=await chrome.runtime.sendMessage({cmd:'speakerLog'}).catch(()=>null);
