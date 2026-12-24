@@ -34,7 +34,9 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp,sync_playwri
  assert btn.locator('img').get_attribute('src').endswith('On.svg')
  assert s.evaluate('current()')['delay']==0
  assert p.locator('#movie_player > canvas').count()==0
- assert btn.locator('img').bounding_box()['width']==27
+ box=btn.locator('img').bounding_box()
+ assert (box['width'],box['height'])==(28,24)
+ assert box['x'].is_integer() and box['y'].is_integer()
  p.locator('#movie_player').screenshot(path=str(base/'.test-output/player.png'))
  p.keyboard.press('Space')
  p.wait_for_timeout(350)

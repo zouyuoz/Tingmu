@@ -6,7 +6,7 @@
   button.setAttribute('aria-haspopup','dialog');
   button.style.cssText='vertical-align:top;position:relative';
   const icon=document.createElement('img');
-  icon.style.cssText='width:27px;height:22.5px;position:absolute;inset:0 0 3px 4px;margin:auto;pointer-events:none';
+  icon.style.cssText='width:28px;height:24px;position:absolute;inset:0 0 4px 4px;margin:auto;pointer-events:none';
   icon.alt='';
   button.append(icon);
   const host=document.createElement('div');
