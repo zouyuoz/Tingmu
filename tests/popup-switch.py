@@ -126,6 +126,7 @@ with tempfile.TemporaryDirectory(dir=work,ignore_cleanup_errors=True) as tmp,syn
         assert p.locator('section:visible').count()==1
     p.locator('#speakerColors').check()
     assert probe()==[1,0,1,0,2,True]
+    assert p.locator('#speakerStatus').inner_text()=='暖機中'
     p.locator('body').screenshot(path=work/'popup-052.png')
     p.locator('#speakerColors').uncheck()
     assert probe()==[1,1,1,0,3,False]
@@ -134,5 +135,14 @@ with tempfile.TemporaryDirectory(dir=work,ignore_cleanup_errors=True) as tmp,syn
     p.locator('#speakerColors').uncheck()
     assert probe()==[2,2,1,0,5,False]
     assert not p.evaluate("chrome.storage.local.get('speakerColors')")['speakerColors']
+    assert p.locator('#speakerStatus').inner_text()=='已關閉'
+    p.locator('#tab-about').click()
+    with p.expect_download(timeout=5000) as download:
+        p.locator('#exportLog').click()
+    import json
+    rows=json.loads(download.value.path().read_bytes())['rows']
+    assert sum(row['stage']=='off' for row in rows)==2
+    assert rows[-1]['stage']=='off'
+    assert 'Jay' not in str(rows) and 'fixture' not in str(rows)
     print('Appearance, persistence and OFF/ON/OFF/ON/OFF passed, 1 translation connection, 5 audio frames')
     ctx.close()

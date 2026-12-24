@@ -49,7 +49,7 @@ async function route(m, sender) {
   const tab=sender.tab?.id;
   if(tab && sender.frameId===0 && sender.origin==='https://www.youtube.com' && m.cmd==='player'){
     const mine=state.active && state.tab===tab;
-    const show=message=>page(tab,'playerState',{active:!!mine,ready:state.ready,delay:state.delay,message});
+    const show=message=>page(tab,'playerState',{active:!!mine,ready:state.ready,delay:state.delay,speakerStatus:mine?state.speakerStatus:null,message});
     if(m.action==='options')return chrome.runtime.openOptionsPage();
     if(m.action==='stop' && mine)return stop(state);
     if(m.action!=='start')return show();
@@ -73,6 +73,10 @@ async function route(m, sender) {
   } else if (popup && m.cmd === 'checkState') {
     if (state.active && !(await exists())) await stop(state);
   } else if (audio && state.active && m.sid === state.sid) {
+    if(m.cmd==='speakerStatus'){
+      await chrome.storage.session.set({state:{...state,speakerStatus:m.value}});
+      await page(state.tab,'speakerStatus',{value:m.value}).catch(()=>{});
+    }
     if (m.cmd === 'ready') {
       await status({...state, ready: true, reconnecting:false});
     }

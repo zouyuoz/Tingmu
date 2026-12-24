@@ -102,32 +102,36 @@ class SpeakerTimeline {
 }
 
 class LocalSpeakers {
-  constructor(paint,delay=0) {
+  constructor(paint,delay=0,diag=null) {
+    this.diag=diag;
+    if(diag)diag.engine=this;
     // Preserve the matching original PCM while WebGPU compiles or catches up.
     this.limit=24576+512*Math.ceil(delay/32);
     this.paint=paint;
     this.run=0;
     this.reset();
     this.worker=new Worker('diar/infer.js');
-    this.worker.onerror=()=>this.stop();
-    this.worker.onmessageerror=()=>this.stop();
+    this.worker.onerror=()=>this.stop('worker-error');
+    this.worker.onmessageerror=()=>this.stop('message-error');
     this.worker.onmessage=({data:m})=>{
       if (!this.worker) return;
-      if (m.type==='failed') return this.stop();
+      if (m.type==='progress') return diag?.progress(m.stage);
+      if (m.type==='failed') return this.stop(m.reason||'inference');
       clearTimeout(this.watch);
-      if (m.type==='ready') { this.ready=true; this.pump(); return; }
+      if (m.type==='ready') { this.ready=true; diag?.progress('ready'); this.pump(); return; }
+      diag?.result(m.probs);
       this.busy=false;
       if (m.run===this.run) {
         this.timeline.add(m.at,m.probs);
         for (const [seq,cue] of this.cues) {
           if (cue.speaker!=null || performance.now()-cue.at>650) continue;
           cue.speaker=cue.source==null?this.timeline.speaker(cue.at):this.timeline.atSource(cue.source);
-          if (cue.speaker!=null) this.paint(seq,cue.speaker);
+          if (cue.speaker!=null) { if(diag)diag.repainted++; this.paint(seq,cue.speaker); }
         }
       }
       this.pump();
     };
-    this.watch=setTimeout(()=>this.stop(),120000);
+    this.watch=setTimeout(()=>this.stop('boot-timeout'),120000);
   }
   reset() {
     this.run++;
@@ -138,7 +142,8 @@ class LocalSpeakers {
     this.first=true;
     this.last=0;
   }
-  stop() {
+  stop(error) {
+    this.diag?.finish(error);
     clearTimeout(this.watch);
     this.worker?.terminate();
     this.worker=null;
@@ -150,13 +155,23 @@ class LocalSpeakers {
     if (!this.cues.has(seq)) {
       const at=performance.now();
       this.cues.set(seq,{at,source,speaker:source==null?this.timeline.speaker(at):this.timeline.atSource(source)});
+      if(this.diag){
+        const cue=this.cues.get(seq);
+        this.diag.cues++;
+        if(cue.speaker!=null)this.diag.colored++;
+        else setTimeout(()=>{
+          if(this.worker && this.cues.get(seq)===cue && cue.speaker==null)this.diag.expired++;
+        },651);
+      }
       if (this.cues.size>8) this.cues.delete(this.cues.keys().next().value);
     }
     return this.cues.get(seq).speaker;
   }
   feed(data,now=performance.now()) {
     if (!this.worker) return;
+    if(this.diag)this.diag.input+=32;
     const pcm=new Int16Array(data);
+    if(this.diag && pcm.some(x=>x!==0))this.diag.nonzero+=32;
     if (this.last && now-this.last>500) this.reset();
     this.last=now;
     if (!this.used) this.at=now-pcm.length/16;
@@ -164,10 +179,12 @@ class LocalSpeakers {
     // skip obsolete steps under pressure rather than resetting AOSC.
     if (!this.ready && this.used>=this.limit) {
       this.buffer.copyWithin(0,512,this.used);
+      if(this.diag)this.diag.dropped+=32;
       this.used-=512;
       this.at+=32;
     } else if (this.ready && this.used>=this.limit) {
       this.buffer.copyWithin(0,7680,this.used);
+      if(this.diag)this.diag.dropped+=480;
       this.used-=7680;
       this.at+=480;
     }
@@ -180,10 +197,11 @@ class LocalSpeakers {
     if (!this.ready || this.busy || this.used<size) return;
     const pcm=this.buffer.slice(0,size);
     this.busy=true;
-    this.watch=setTimeout(()=>this.stop(),8000);
+    this.diag?.begin();
+    this.watch=setTimeout(()=>this.stop('step-timeout'),8000);
     try {
       this.worker.postMessage({run:this.run,first:this.first,at:this.at,pcm},[pcm.buffer]);
-    } catch { this.stop(); return; }
+    } catch { this.stop('dispatch'); return; }
     // Keep the half-FFT left context for every uncentered window.
     const shift=this.first?7680-256:7680;
     this.buffer.copyWithin(0,shift,this.used);

@@ -53,7 +53,7 @@
     <label>即時翻譯<input id="power" role="switch" type="checkbox"></label>
     <p role="status"></p>
     <div id="ranges"></div>
-    <label>語者辨識 <small>Beta</small><input id="speakerColors" type="checkbox" role="switch"></label>
+    <label>語者辨識 <small>Beta</small><small id="speakerStatus"></small><input id="speakerColors" type="checkbox" role="switch"></label>
     <label>翻譯成<select id="targetLanguage"></select></label>
     <details><summary>自訂詞庫</summary>
       <label for="members">成員名稱</label><textarea id="members" placeholder="名稱 / 別名，以逗號分隔"></textarea>
@@ -71,8 +71,16 @@
   ];
   let active=false, player, timer;
   const send=action=>chrome.runtime.sendMessage({target:'worker',cmd:'player',action});
+  let speakerStatus;
+  function showSpeaker(){
+    const label=$('speakerStatus');
+    label.textContent=!$('speakerColors').checked?'已關閉':!active?'待機':speakerStatus||'啟動中';
+    label.style.color=['失敗','效能不足'].includes(label.textContent)?'#ffd395':'';
+  }
   function state(on,ready,message,delay){
     active=!!on;
+    if(!active)speakerStatus=null;
+    showSpeaker();
     $('power').checked=active;
     $('state').textContent=active?(ready?(delay?'翻譯中 · 延遲 '+delay/1000+' 秒':'翻譯中 · 即時'):'連線中'):'';
     icon.src=chrome.runtime.getURL(active?'SparkSubtitleOn.svg':'SparkSubtitleOff.svg');
@@ -89,6 +97,7 @@
       el.setAttribute('aria-valuetext',el.value+unit);
     }
     $('speakerColors').checked=values.speakerColors;
+    showSpeaker();
     for(const id of ['targetLanguage','members','terms'])if(root.activeElement!==$(id))$(id).value=values[id];
   }
   function save(id,value){
@@ -176,6 +185,8 @@
     }
   }
   chrome.runtime.onMessage.addListener(m=>{
+    if(m.cmd==='speakerStatus'){speakerStatus=m.value;showSpeaker();}
+    if(m.cmd==='playerState' && m.speakerStatus)speakerStatus=m.speakerStatus;
     if(m.cmd==='playerState')state(m.active,m.ready,m.message,m.delay);
     if(m.cmd==='stop')state(false,false,m.message);
   });

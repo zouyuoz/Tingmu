@@ -29,11 +29,18 @@ async function infer(pcm,first){
   }
   return p.slice(prior*64,(prior+6)*64);
 }
-function unavailable(){
-  postMessage({type:'failed'});
+let stage='adapter';
+function progress(value){
+  stage=value;
+  postMessage({type:'progress',stage});
+}
+function unavailable(error){
+  const lost=/device.*lost/i.test(String(error));
+  postMessage({type:'failed',reason:lost?'device-lost':stage});
   self.close();
 }
 async function boot(){
+  progress('adapter');
   const adapter=await navigator.gpu?.requestAdapter({powerPreference:'high-performance'});
   if(!adapter || adapter.info?.isFallbackAdapter)throw Error('no GPU');
   ort.env.wasm.numThreads=1;
@@ -44,20 +51,23 @@ async function boot(){
   features=frontend(data.slice(0,400),data.slice(400,melEnd));
   silence=data.slice(melEnd,melEnd+512);
   if(data.slice(-3).join()!=='10280,10640,48')throw Error('wrong profile');
+  progress('load');
   session=await ort.InferenceSession.create(new URL('nemotron.onnx',self.location.href).href,
     {executionProviders:['webgpu'],graphOptimizationLevel:'all'});
   resetState();
   // Compile the first window off-thread. Warm subsequent shapes with real
   // audio instead of discarding four more windows of available speech.
+  progress('warmup');
   await infer(new Int16Array(10280),true);
   resetState();
+  stage='inference';
   self.onmessage=async({data:m})=>{
     try{
       if(m.first)resetState();
       const probs=await infer(m.pcm,m.first);
       postMessage({type:'scores',run:m.run,at:m.at,probs},[probs.buffer]);
-    }catch{unavailable()}
+    }catch(e){unavailable(e)}
   };
   postMessage({type:'ready'});
 }
-boot().catch(e=>{console.warn('聽幕語者模型無法啟動',String(e).slice(0,240));unavailable()});
+boot().catch(unavailable);

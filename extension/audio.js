@@ -88,18 +88,20 @@ function speakerMode(s, enabled) {
   if (!enabled) {
     s.speakers?.stop();
     s.speakers = null;
+    notify(s,'speakerStatus',{value:'已關閉'});
     return;
   }
   if (s.speakers || s !== active) return;
   // ONNX Runtime, the model and the GPU session live only in this worker.
+  const diag=new SpeakerDiagnostics(s.delay,value=>notify(s,'speakerStatus',{value}));
   try {
     const engine = new LocalSpeakers((seq,speaker) => {
       if (s.speakers === engine) notify(s,'caption',{
         payload:{colorOnly:true,epoch:s.epoch,seq,speaker}
       });
-    },s.delay);
+    },s.delay,diag);
     s.speakers = engine;
-  } catch { s.speakers = null; }
+  } catch { diag.finish('worker-create'); s.speakers = null; }
 }
 async function start(m) {
   close();

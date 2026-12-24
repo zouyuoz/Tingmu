@@ -92,8 +92,30 @@ function settings() {
     if (!active && $('termsPane').hidden) selectTab($('tab-termsPane'));
   }
 }
+let speakerStatus;
+function showSpeaker(){
+  const label=$('speakerStatus');
+  label.textContent=!$('speakerColors').checked?'已關閉':!active?'待機':speakerStatus||'啟動中';
+  label.style.color=['失敗','效能不足'].includes(label.textContent)?'#b73900':'';
+}
+$('exportLog').onclick=async()=>{
+  const log=await chrome.runtime.sendMessage({cmd:'speakerLog'}).catch(()=>null);
+  if(!log?.rows.length){
+    $('logNote').textContent='近 5 分鐘無紀錄';
+    return;
+  }
+  log.version=chrome.runtime.getManifest().version;
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([JSON.stringify(log,null,2)],{type:'application/json'}));
+  a.download='tingmu-speakers-'+Date.now()+'.json';
+  a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),5000);
+  $('logNote').textContent='已匯出 '+log.rows.length+' 筆';
+};
 function render(s = {}) {
   active = !!s.active;
+  speakerStatus=s.speakerStatus;
+  showSpeaker();
   $('tag').textContent = active ? (s.ready ? '翻譯中' : s.reconnecting ? '重新連線中' : '連線中') : translationLanguages[$('target').value][0];
   $('tag').classList.toggle('live', active && s.ready);
   $('toggle').textContent = active ? '停止字幕' : configured ? '啟動字幕' : '開始設定';
@@ -152,6 +174,10 @@ async function init() {
   configured = await keyStore.exists();
   $('keyState').textContent = configured ? '已儲存' : '尚未設定';
   chrome.storage.onChanged.addListener((changes, area) => {
+    if(area==='local' && changes.speakerColors){
+      $('speakerColors').checked=!!changes.speakerColors.newValue;
+      showSpeaker();
+    }
     if (area === 'session' && changes.state) render(changes.state.newValue);
   });
   await send('checkState');

@@ -36,7 +36,7 @@
     <input id="delaySeconds" type="range" min="0" max="10" step="1" value="0">
   </div>
   <label class="row" for="speakerColors">
-    <span>語者辨識 <span class="beta">Beta</span></span>
+    <span>語者辨識 <span class="beta">Beta</span>　<span id="speakerStatus"></span></span>
     <input id="speakerColors" type="checkbox" role="switch" aria-label="語者辨識 Beta，依語者分色">
   </label>
   </fieldset>
@@ -74,6 +74,8 @@
       <p><img src="monitor.svg" width="16" height="16" alt="">　<strong>聽幕　<span id="version"></span></strong></p>
       <p>為 YouTube 影片與直播提供即時翻譯字幕。</p>
       <p>啟動後會將分頁原音與詞庫傳給 Google。語者辨識由本機 WebGPU 執行，使用 Nemotron 3 Diarization。</p>
+      <button id="exportLog">匯出語者診斷（近 5 分鐘）</button>
+      <span id="logNote" role="status"></span>
     </fieldset>
   </section>
   <p role="status" id="status"></p>
