@@ -64,6 +64,28 @@ test('two reading slots do not block a scheduled cue',()=>{
   for(let seq=1;seq<=3;seq++)c.push({seq,scheduled:true,text:'a',final:true},seq*100);
   assert.equal(c.visible[1].seq,3);
 });
+test('tab capture at 896 ms PCM per second keeps continuous speech colored',()=>{
+  const {tick,LocalSpeakers}=fixture();
+  const s=new LocalSpeakers(()=>{}),w=s.worker;
+  w.onmessage({data:{type:'ready'}});
+  const pcm=new ArrayBuffer(1024);
+  const probs=Float32Array.from({length:384},(_,i)=>+(i%8===3));
+  let last=-Infinity;
+  for(let i=1;i<=28*120;i++){
+    const now=i*1000/28+(i%2?4:0);
+    tick(now);
+    s.feed(pcm,now);
+    if(!s.busy)continue;
+    const {run,at}=w.m;
+    w.onmessage({data:{type:'scores',run,at,probs}});
+    for(const frame of s.timeline.frames.slice(-48)){
+      assert.ok(frame.at>last && (last===-Infinity || frame.at-last<15));
+      last=frame.at;
+    }
+    if(now>3000)assert.equal(s.cue(i),3);
+  }
+  assert.ok(Math.abs(s.clockErrorMs)<120);
+});
 test('speaker time follows a slower live stream without breaking 10 ms frame order',()=>{
   const {tick,LocalSpeakers}=fixture();
   const s=new LocalSpeakers(()=>{}),w=s.worker;

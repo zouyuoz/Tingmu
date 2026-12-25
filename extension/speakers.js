@@ -10,13 +10,17 @@ class SpeakerTimeline {
   add(at, probs) {
     // Don't smooth across missing audio after a GPU backlog.
     const last=this.frames.at(-1);
-    if (last && at-last.at>30) {
+    // Spread positive clock correction across this block instead of
+    // inserting a false pause between adjacent 480 ms inference steps.
+    const gap=last ? at-last.at-10 : 0;
+    const stretch=gap>0 && gap<=91 ? gap : 0;
+    if (gap>91) {
       this.on.fill(0);
       this.streak.fill(0);
       this.smooth.fill(0);
     }
     for (let i=0;i<probs.length;i+=8) {
-      const row = {at:at+i/8*10, mask:0};
+      const row = {at:at+i/8*10-stretch*(1-i/probs.length), mask:0};
       for (let k=0;k<8;k++) {
         const q = this.smooth[k] = .7*this.smooth[k]+.3*probs[i+k];
         const active = this.on[k];
@@ -209,9 +213,10 @@ class LocalSpeakers {
       // After the first step the buffer includes 256 samples of left FFT context.
       const end=this.at+(this.used+pcm.length-(this.first?0:256))/16;
       this.clockErrorMs=now-end;
-      // Smooth delivery jitter. At 15 packets/step, slew by at most 9 ms,
-      // preserving time order across the 10 ms probability frames.
-      this.at+=Math.max(-.6,Math.min(.6,this.clockErrorMs*.04));
+      // Tab capture may deliver only ~900 ms of PCM per second. Allow
+      // up to 90 ms forward correction per 15 packets. Keep backward
+      // correction below one 10 ms frame to preserve timestamp order.
+      this.at+=Math.max(-.6,Math.min(6,this.clockErrorMs*.04));
     }
     // Keep a short rolling pre-roll during initialization. Once streaming,
     // skip obsolete steps under pressure rather than resetting AOSC.
