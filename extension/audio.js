@@ -102,6 +102,7 @@ function speakerMode(s, enabled) {
   }
   if (s.speakers || s !== active) return;
   const diag=new SpeakerDiagnostics(s.delay,(value,backend)=>notify(s,'speakerStatus',{value,backend}));
+  diag.capture=s.directTab?'player':'tab';
   try {
     const engine = new LocalSpeakers((seq,speaker) => {
       if (s.speakers === engine) notify(s,'caption',{
@@ -170,6 +171,11 @@ chrome.runtime.onMessage.addListener((m, sender, reply) => {
   if(m.target==='playerPCM'){
     if(active?.directTab && sender.tab?.id===active.directTab && sender.frameId===0 &&
        m.sid===active.sid){
+      if(m.rebind){
+        const diag=active.speakers?.diag;
+        if(diag)diag.rebind=m.rebind;
+        return;
+      }
       active.receive?.({data:decodePlayerPCM(m.pcm)});
     }
     return;

@@ -5,6 +5,15 @@ base=Path(__file__).resolve().parents[1]
 with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp,sync_playwright() as pw:
  ext=Path(tmp)/'ext'
  shutil.copytree(base/'extension',ext,ignore=shutil.ignore_patterns('diar','menu-fonts'))
+ # Test-only access to the captured track, never the original playback audio.
+ overlay=ext/'overlay.js'
+ overlay.write_text(overlay.read_text(encoding='utf8').replace('  let trackSession;',"""
+  let trackSession;
+  document.addEventListener('simulate-silence',()=>{trackSession.track.enabled=false});
+  document.addEventListener('probe-track',()=>{
+    document.body.dataset.track=trackSession.track.id;
+  });
+ """),encoding='utf8')
  for f,code in [('worker.js','keyStore.exists=async()=>true;'),('audio.js',"""keyStore.read=async()=>'fixture';
  let frames=0;gemini.connect=(k,t,h)=>{setTimeout(h.ready,10);return {send:b=>{if(b.some(x=>x))frames++},close(){}}};
  chrome.runtime.onMessage.addListener((m,s,r)=>{if(m.probe)r(frames)});""")]:
@@ -34,6 +43,29 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp,sync_playwri
  assert btn.locator('img').get_attribute('src').endswith('On.svg')
  assert s.evaluate('current()')['delay']==0
  assert p.locator('#movie_player > canvas').count()==0
+ def track():
+  return p.evaluate("""()=>{document.dispatchEvent(new Event('probe-track'));return document.body.dataset.track}""")
+ def recovered(old):
+  p.wait_for_function("""id=>{document.dispatchEvent(new Event('probe-track'));return document.body.dataset.track!==id}""",arg=old,timeout=11000)
+  before=s.evaluate("chrome.runtime.sendMessage({probe:true})")
+  p.wait_for_timeout(750)
+  assert s.evaluate("chrome.runtime.sendMessage({probe:true})")>before
+  assert s.evaluate('current()')['sid']==sid
+ sid=s.evaluate('current()')['sid']
+ old=track()
+ p.evaluate("""()=>{document.querySelector('#movie_player').classList.add('ad-showing');
+   document.dispatchEvent(new Event('simulate-silence'))}""")
+ p.wait_for_timeout(500)
+ p.evaluate("document.querySelector('#movie_player').classList.remove('ad-showing')")
+ recovered(old)
+ old=track()
+ p.evaluate("document.dispatchEvent(new Event('simulate-silence'))")
+ recovered(old)
+ old=track()
+ p.evaluate("""async()=>{const v=document.querySelector('video'),next=v.cloneNode();
+   v.pause();v.replaceWith(next);await next.play()}""")
+ recovered(old)
+ print('Recovered nonzero audio after ad, silent live track and video replacement')
  box=btn.locator('img').bounding_box()
  assert (box['width'],box['height'])==(28,24)
  assert box['x'].is_integer() and box['y'].is_integer()

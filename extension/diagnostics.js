@@ -10,6 +10,7 @@ class SpeakerDiagnostics {
     this.report=report;
     this.started=performance.now();
     this.recent=[];
+    this.silentMs=0;
     this.creditMs=0;
     this.rateUntil=this.invalidUntil=0;
     this.stage='worker';
@@ -64,12 +65,15 @@ class SpeakerDiagnostics {
     const busyMs=this.inFlight==null?0:Math.round(now-this.inFlight);
     const slow=busyMs>1500 || (this.recent.length>=3 &&
       this.recent.reduce((a,b)=>a+b,0)>480*this.recent.length);
+    this.silentMs=this.nonzero || !this.input ? 0 : this.silentMs+this.input;
     const status=error?'失敗':this.stage==='off'?'已關閉':
       now<this.invalidUntil?'音訊格式異常':now<this.rateUntil?'推論頻率異常':
       this.stage!=='ready'?'暖機中':slow?'效能不足':
       !engine?.last || now-engine.last>1500?'等待音訊':
+      this.silentMs>=5000?'音訊無聲':
       !this.recent.length?'首輪推論':'運作中';
     const row={time:Date.now(),elapsedMs:Math.round(now-this.started),delayMs:this.delay,
+      capture:this.capture,rebind:this.rebind,silentMs:this.silentMs,
       stage:this.stage,status,error,backend:this.backend,fallback:this.fallback,stepMs:this.times,busyMs,
       invalidPackets:this.invalidPackets,startedSteps:this.starts,rateWarning:now<this.rateUntil,
       clockErrorMs:Math.round(engine?.clockErrorMs||0),
@@ -77,6 +81,7 @@ class SpeakerDiagnostics {
       bufferedMs:Math.round((engine?.used||0)/16),droppedMs:this.dropped,
       inputMs:this.input,nonzeroMs:this.nonzero,voicedSteps:this.voiced,cues:this.cues,
       immediate:this.colored,repainted:this.repainted,expiredWhite:this.expired};
+    this.rebind=undefined;
     speakerLog.push(row);
     trimSpeakerLog();
     this.resetCounts();

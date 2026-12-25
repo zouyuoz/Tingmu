@@ -48,6 +48,25 @@ test('player PCM stays signed, 512 samples per packet, identical to toolbar',asy
   assert.equal(f.sent.length,1798);
   assert.deepEqual(f.sent[0],Buffer.concat([bytes,bytes,bytes]));
 });
+test('continuous zero packets show silence even with a running engine, then recover',async()=>{
+  const f=fixture();
+  await f.start({sid:'s',tab:7,direct:true,speakerColors:true});
+  const engine=f.session().speakers,d=engine.diag;
+  d.progress('ready');
+  const pcm=new Int16Array(512);
+  for(let i=0;i<160;i++){
+    f.advance(32);
+    engine.feed(pcm.buffer);
+    if(i%32===31)d.sample();
+  }
+  assert.equal(d.capture,'player');
+  assert.equal(d.status,'音訊無聲');
+  pcm[0]=42;
+  engine.feed(pcm.buffer);
+  d.begin();d.result([0]);d.sample();
+  assert.equal(d.status,'運作中');
+  assert.equal(d.silentMs,0);
+});
 test('warm-up backlog is allowed, excess steps trigger a temporary warning',async()=>{
   const f=fixture();
   await f.start({sid:'s',tab:7,direct:true,speakerColors:true});

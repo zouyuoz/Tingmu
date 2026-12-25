@@ -1,4 +1,4 @@
-# 聽幕 0.7.1 · YouTube 即時翻譯字幕
+# 聽幕 0.7.2 · YouTube 即時翻譯字幕
 
 聽幕把 YouTube 影片或直播的原音送至 Google Gemini 即時翻譯，將字幕顯示在播放器上。語者分色由本機處理。一般使用不需要 NPU、DGX、Python 或命令列常駐程式。
 
@@ -48,7 +48,7 @@
 
 在 Chrome 工具列開啟聽幕 → 關於 → 匯出語者診斷。最近 5 分鐘保存在背景頁記憶體，重開語者開關仍可匯出，重載擴充功能會清空。不含音訊、字幕、語者 ID、網址或金鑰。下載的 JSON 由使用者自行保管。
 
-每秒與階段切換時記一筆。time 是 Unix 毫秒，elapsedMs 從每次開啟語者辨識起算。backend 顯示引擎，fallback 記錄原生連線失敗類型。WebGPU 的 stage 依序為 worker、adapter、load、warmup、ready。clockErrorMs 為最近一包抵達時間與估計音訊末端的差值，resultAgeMs 為最近一幀語者結果距現在的毫秒數（含收音、前瞻和運算）。stepMs 是該區間各步往返耗時，含排程與資料處理，並非 GPU 使用率。busyMs 是當前步等待時間，bufferedMs 是暫存音訊長度，droppedMs 是跳過量。inputMs 和 nonzeroMs 分別統計收到的音訊及含非零樣本的封包長度。voicedSteps 是有機率達 0.6 的步數。cues、immediate、repainted、expiredWhite 分別統計新字幕、首次配色、補色與超過 650 ms 仍為白色的字幕。白字也可能是重疊或信心不足。error 僅保留錯誤分類。
+每秒與階段切換時記一筆。capture 表示播放器或分頁擷取，silentMs 表示連續全零封包的估計時長，rebind 記錄播放器重接音軌的原因和是否接上。重接後以 nonzeroMs 確認有沒有恢復聲音。time 是 Unix 毫秒，elapsedMs 從每次開啟語者辨識起算。backend 顯示引擎，fallback 記錄原生連線失敗類型。WebGPU 的 stage 依序為 worker、adapter、load、warmup、ready。clockErrorMs 為最近一包抵達時間與估計音訊末端的差值，resultAgeMs 為最近一幀語者結果距現在的毫秒數（含收音、前瞻和運算）。stepMs 是該區間各步往返耗時，含排程與資料處理，並非 GPU 使用率。busyMs 是當前步等待時間，bufferedMs 是暫存音訊長度，droppedMs 是跳過量。inputMs 和 nonzeroMs 分別統計收到的音訊及含非零樣本的封包長度。voicedSteps 是有機率達 0.6 的步數。cues、immediate、repainted、expiredWhite 分別統計新字幕、首次配色、補色與超過 650 ms 仍為白色的字幕。白字也可能是重疊或信心不足。error 僅保留錯誤分類。
 
 ## 語者辨識 Beta
 
