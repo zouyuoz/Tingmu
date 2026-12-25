@@ -66,6 +66,31 @@ function schedule(s, delay) {
   notify(s, 'reconnecting');
   s.next = setTimeout(() => open(s), delay);
 }
+// Count only successful WebSocket submissions. Never retain PCM in diagnostics.
+function peak16(buffer){
+  let peak=0;
+  for(const value of new Int16Array(buffer))peak=Math.max(peak,Math.abs(value));
+  return peak;
+}
+function submit(s,frame){
+  if(s.connection.send(frame)===true){
+    s.meter.sent++;
+    s.meter.output=Math.max(s.meter.output,peak16(frame.buffer));
+  }
+}
+function meter(){
+  return {packets:0,peak:0,sent:0,output:0,since:performance.now()};
+}
+function snapshot(s){
+  const m=s.meter,now=performance.now();
+  s.meter=meter();
+  const level=(n,peak)=>!n?'無封包':peak?Math.round(20*Math.log10(peak/32768)):'全零';
+  const track=s.stream?.getAudioTracks()[0];
+  return {ms:Math.round(now-m.since),packets:m.packets,peak:level(m.packets,m.peak),
+    sent:m.sent,output:level(m.sent,m.output),ready:s.ready,wait:!!s.waitForMain,
+    textAge:s.lastText==null?null:Math.round(now-s.lastText),
+    track:track?.readyState,muted:track?.muted,context:s.ctx?.state};
+}
 function open(s) {
   if (active !== s) return;
   s.connection = gemini.connect(s.key, s.terms, {
@@ -73,11 +98,12 @@ function open(s) {
     ready() {
       s.ready = s.started = true;
       s.lastAudio = performance.now();
-      for (const frame of s.queue) s.connection.send(frame);
+      for (const frame of s.queue) submit(s,frame);
       s.queue.length = 0;
       notify(s, 'ready');
     },
     content: data => {
+      if(data.outputTranscription?.text)s.lastText=performance.now();
       s.playout?.input(data.inputTranscription,performance.now());
       s.text.accept(data);
     },
@@ -115,7 +141,7 @@ function speakerMode(s, enabled) {
 async function start(m) {
   close();
   const s = active = {
-    delay:m.delay||0, sid:m.sid, target:m.targetLanguage, terms:m.terms, members:m.members, epoch:0, ready:false, lastRetry:-Infinity,
+    meter:meter(),tab:m.tab,delay:m.delay||0, sid:m.sid, target:m.targetLanguage, terms:m.terms, members:m.members, epoch:0, ready:false, lastRetry:-Infinity,
     frame:new Uint8Array(3072), used:0, queue:[]
   };
   const publish=msg=>notify(s,'caption',{payload:{...msg,epoch:s.epoch}});
@@ -141,8 +167,11 @@ async function start(m) {
         s.speakers?.diag?.invalidPacket();
         return;
       }
+      const level=peak16(data);
+      s.meter.packets++;
+      s.meter.peak=Math.max(s.meter.peak,level);
       if(s.waitForMain){
-        if(!new Uint8Array(data).some(x=>x!==0))return;
+        if(!level)return;
         s.waitForMain=false;
         open(s);
       }
@@ -153,7 +182,7 @@ async function start(m) {
       if (s.used < s.frame.length) return;
       s.used = 0;
       if (s.frame.some(byte => byte !== 0)) s.lastAudio = performance.now();
-      if (s.ready) s.connection.send(s.frame);
+      if (s.ready) submit(s,s.frame);
       else {
         // Keep at most ~2 seconds of current audio during setup or renewal.
         if (s.queue.length >= 20) s.queue.shift();
@@ -174,6 +203,11 @@ async function start(m) {
   }
 }
 chrome.runtime.onMessage.addListener((m, sender, reply) => {
+  if(m.target==='audioStats'){
+    if(active && sender.tab?.id===active.tab && sender.frameId===0 && m.sid===active.sid)
+      reply({...snapshot(active),audible:sender.tab.audible,tabMuted:sender.tab.mutedInfo?.muted});
+    return;
+  }
   if(m.target==='playerPCM'){
     if(active?.directTab && sender.tab?.id===active.directTab && sender.frameId===0 &&
        m.sid===active.sid){

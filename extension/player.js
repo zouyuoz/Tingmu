@@ -48,6 +48,8 @@
     summary{padding:14px 16px;cursor:pointer}
     textarea{display:block;width:calc(100% - 34px);margin:5px 17px 12px;border:1px solid #ffffff45;border-radius:8px;padding:8px;cursor:text;resize:vertical}
     p{padding:0 17px;color:#ffd395;font-size:13px}p:empty{display:none}
+    #audioReport{margin:0 16px;white-space:pre-wrap;font:13px/1.65 Roboto,Arial,sans-serif;font-variant-numeric:tabular-nums}
+    #audioDetails button{margin:6px 8px;color:#a8d4ff;font-size:13px}
     #state{margin-left:auto;color:#ddd;font-size:13px}
   </style>
   <section role="dialog" aria-label="聽幕設定">
@@ -66,6 +68,10 @@
     <details><summary>自訂詞庫</summary>
       <label for="members">成員名稱</label><textarea id="members" placeholder="名稱 / 別名，以逗號分隔"></textarea>
       <label for="terms">自訂翻譯</label><textarea id="terms" placeholder="原文 = 譯名，每行一組"></textarea>
+    </details>
+    <details id="audioDetails"><summary>音訊診斷</summary>
+      <pre id="audioReport"></pre>
+      <button id="saveAudioLog">匯出近 5 分鐘紀錄</button>
     </details>
     <footer>原音與詞庫送至 Gemini<button id="options">API 設定</button></footer>
   </section>`;
@@ -152,7 +158,19 @@
     finally{$('power').ariaDisabled='false';$('power').checked=active;}
   };
   $('options').onclick=e=>{if(e.isTrusted)send('options');};
+  $('audioDetails').ontoggle=()=>{
+    const open=$('audioDetails').open && !host.hidden;
+    audioInspector.show(open?text=>{$('audioReport').textContent=text;}:null);
+    if(open)panel.scrollTop=panel.scrollHeight;
+  };
+  $('saveAudioLog').onclick=e=>{
+    if(e.isTrusted)$('saveAudioLog').textContent=audioInspector.export()?'已匯出 · 再次匯出':'尚無紀錄';
+  };
   function show(open){
+    if(!open && $('audioDetails').open){
+      $('audioDetails').open=false;
+      audioInspector.show(null);
+    }
     host.hidden=!open;
     button.setAttribute('aria-expanded',String(open));
     if(open){
@@ -180,7 +198,7 @@
     }
     const next=/^\/(watch|live\/)/.test(location.pathname)&&document.querySelector('#movie_player');
     const controls=next && next.querySelector('.ytp-right-controls');
-    if(!controls){button.remove();host.remove();player=null;return;}
+    if(!controls){show(false);button.remove();host.remove();player=null;return;}
     if(player!==next || !button.isConnected || !host.isConnected){
       player=next;
       const anchor=controls.querySelector('.ytp-subtitles-button,.ytp-settings-button');

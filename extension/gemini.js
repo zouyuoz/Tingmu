@@ -107,6 +107,7 @@ const gemini = (() => {
         if (ws.bufferedAmount > 90000) return finish('delay');
         const data = btoa(String.fromCharCode(...bytes));
         ws.send(JSON.stringify({realtimeInput:{audio:{mimeType:'audio/pcm;rate=16000', data}}}));
+        return true;
       }
     };
   }

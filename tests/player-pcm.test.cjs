@@ -9,15 +9,36 @@ function fixture(){
     chrome:{runtime:{getURL:x=>x,onMessage:{addListener:f=>listeners.push(f)},sendMessage:async()=>{}}},
     Worker:class{postMessage(m){this.job=m}},
     LiveText:class{},keyStore:{read:async()=>true},
-    gemini:{connect(k,terms,h){h.ready();return {send:b=>sent.push(Buffer.from(b))}}}
+    gemini:{connect(k,terms,h){h.ready();return {send:b=>{sent.push(Buffer.from(b));return true}}}}
   });
   for(const name of ['diagnostics','speakers','audio']){
     vm.runInContext(fs.readFileSync(__dirname+'/../extension/'+name+'.js','utf8'),ctx);
   }
   const api=vm.runInContext('({start,session:()=>active})',ctx);
-  return {...api,sent,advance:ms=>t+=ms,send:pcm=>listeners.at(-1)(
+  return {...api,sent,stats:(id=7)=>{
+    let result;
+    listeners.at(-1)({target:'audioStats',sid:'s'},{tab:{id,audible:true},frameId:0},r=>result=r);
+    return result;
+  },advance:ms=>t+=ms,send:pcm=>listeners.at(-1)(
     {target:'playerPCM',sid:'s',pcm},{tab:{id:7},frameId:0})};
 }
+test('audio diagnostics separate missing, silent and submitted packets without speaker inference',async()=>{
+  const f=fixture();
+  await f.start({sid:'s',tab:7,direct:true,speakerColors:false});
+  assert.equal(f.stats().peak,'無封包');
+  f.send(Buffer.alloc(1024).toString('base64'));
+  assert.equal(f.stats(8),undefined);
+  const silent=f.stats();
+  assert.equal(silent.peak,'全零');
+  assert.equal(silent.output,'無封包');
+  for(let i=0;i<2;i++)f.send(Buffer.alloc(1024,64).toString('base64'));
+  const signal=f.stats();
+  assert.equal(signal.packets,2);
+  assert.equal(signal.sent,1);
+  assert.equal(signal.output,-6);
+  assert.equal(signal.peak,-6);
+  assert.equal(f.stats().sent,0);
+});
 test('pre-roll waits through silence and keeps the first audible packet for translation and speakers',async()=>{
   const f=fixture();
   await f.start({sid:'s',tab:7,direct:true,waitForMain:true,speakerColors:true});

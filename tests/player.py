@@ -1,11 +1,13 @@
 from pathlib import Path
 from playwright.sync_api import sync_playwright
-import tempfile,shutil
+import tempfile,shutil,json,re
 base=Path(__file__).resolve().parents[1]
 with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp,sync_playwright() as pw:
  ext=Path(tmp)/'ext'
  shutil.copytree(base/'extension',ext,ignore=shutil.ignore_patterns('diar','menu-fonts'))
  # Test-only access to the captured track, never the original playback audio.
+ ui=ext/'player.js'
+ ui.write_text(ui.read_text(encoding='utf8').replace("attachShadow({mode:'closed'})","attachShadow({mode:'open'})"),encoding='utf8')
  overlay=ext/'overlay.js'
  overlay.write_text(overlay.read_text(encoding='utf8').replace('  let trackSession;',"""
   let trackSession;
@@ -15,7 +17,7 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp,sync_playwri
   });
  """),encoding='utf8')
  for f,code in [('worker.js','keyStore.exists=async()=>true;'),('audio.js',"""keyStore.read=async()=>'fixture';
- let frames=0;gemini.connect=(k,t,h)=>{setTimeout(h.ready,10);return {send:b=>{if(b.some(x=>x))frames++},close(){}}};
+ let frames=0;gemini.connect=(k,t,h)=>{setTimeout(h.ready,10);return {send:b=>{if(b.some(x=>x))frames++;return true},close(){}}};
  chrome.runtime.onMessage.addListener((m,s,r)=>{if(m.probe)r(frames)});""")]:
   with (ext/f).open('a') as out:out.write('\n'+code)
  c=pw.chromium.launch_persistent_context(Path(tmp)/'profile',channel='chromium',headless=True,args=['--mute-audio','--autoplay-policy=no-user-gesture-required','--disable-extensions-except='+str(ext),'--load-extension='+str(ext)])
@@ -67,6 +69,10 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp,sync_playwri
   assert s.evaluate("chrome.runtime.sendMessage({probe:true})")>before
   assert s.evaluate('current()')['sid']==sid
  sid=s.evaluate('current()')['sid']
+ details=p.locator('#audioDetails summary')
+ details.click(timeout=3000)
+ report=p.locator('#audioReport')
+ report.filter(has_text=re.compile(r'(dBFS[\s\S]*){2}')).wait_for(timeout=5500)
  old=track()
  p.evaluate("""()=>{document.querySelector('#movie_player').classList.add('ad-showing');
    document.dispatchEvent(new Event('simulate-silence'))}""")
@@ -75,6 +81,16 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp,sync_playwri
  recovered(old)
  old=track()
  p.evaluate("document.dispatchEvent(new Event('simulate-silence'))")
+ report.filter(has_text='聽幕未收到有效音訊').wait_for(timeout=4600)
+ with p.expect_download(timeout=3500) as dl:
+  p.locator('#saveAudioLog').click(timeout=2500)
+ raw=dl.value.path().read_text()
+ assert all(x not in raw for x in ('https:',sid,'fixture','blob:'))
+ rows=json.loads(raw)['rows']
+ assert any(r.get('audio',{}).get('peak')=='全零' and (r['audio'].get('audible') or any(m.get('delta') for m in r['media'])) for r in rows)
+ details.click()
+ p.locator('#power').focus()
+ print('Audio diagnostics detected live playback vs silent captured track and exported metadata')
  recovered(old)
  old=track()
  p.evaluate("""async()=>{const v=document.querySelector('video'),next=v.cloneNode();

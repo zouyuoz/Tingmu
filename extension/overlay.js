@@ -136,7 +136,7 @@
       const source=s.ctx.createMediaStreamSource(new MediaStream([track]));
       source.connect(s.node);
       releaseInput(s);
-      Object.assign(s,{stream,source,track,src:attached.currentSrc,reason:null});
+      Object.assign(s,{stream,source,track,bound:attached,src:attached.currentSrc,reason:null});
     } catch(e){
       stream.getTracks().forEach(t=>t.stop());
       throw e;
@@ -175,6 +175,7 @@
     let ok=false;
     try { bindInput(s); ok=true; s.lastSound=now; }
     catch { /* Metadata and audio tracks may become ready separately. */ }
+    s.lastRebind={time:Date.now(),reason,ok};
     chrome.runtime.sendMessage({target:'playerPCM',sid:s.sid,rebind:{reason,ok}}).catch(()=>{});
   }
   async function captureTrack(sid){
@@ -185,8 +186,12 @@
     const node=new AudioWorkletNode(ctx,'pcm',{channelCount:1,channelCountMode:'explicit'});
     session.node=node;
     node.port.onmessage=({data})=>{
-      if(trackSession!==session || !connected() || session.ad)return;
-      if(new Int16Array(data).some(x=>x!==0)){
+      if(trackSession!==session || !connected())return;
+      session.chunks=(session.chunks||0)+1;
+      const signal=new Int16Array(data).some(x=>x!==0);
+      if(signal)session.signal=(session.signal||0)+1;
+      if(session.ad)return;
+      if(signal){
         session.lastSound=performance.now();
         session.attempts=0;
         if(session.reason==='silence')session.reason=null;
@@ -201,6 +206,7 @@
     return {waitForMain:!session.track};
   }
   function stop() {
+    audioInspector.stop();
     const session=trackSession;
     trackSession=null;
     if(session)releaseInput(session);
@@ -268,6 +274,15 @@
       // An idle video may not fire another media event after extension reload.
       if (m.delay) delayed=new DelayedVideo(attached,container,m.delay,()=>send('videoFailed'));
       timer = setInterval(monitorInput, 1000);
+      audioInspector.start(()=>{
+        const s=trackSession;
+        const chunks=s?.chunks||0;
+        const signal=s?.signal||0;
+        if(s)s.chunks=s.signal=0;
+        return {sid:m.sid,chunks,signal,enabled:s?.track?.enabled,adGate:s?.ad,attempts:s?.attempts,direct:!!m.direct,ad:showingAd(),selected:attached,bound:s?.bound,
+          track:s?.track?.readyState || '未連接',muted:s?.track?.muted,context:s?.ctx.state,
+          changed:s?.src!==s?.bound?.currentSrc,rebind:s?.lastRebind};
+      });
       if(m.direct){
         captureTrack(m.sid).then(result=>reply(result || false),()=>{stop();reply(false);});
         return true;
