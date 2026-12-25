@@ -91,8 +91,24 @@ function snapshot(s){
     textAge:s.lastText==null?null:Math.round(now-s.lastText),
     track:track?.readyState,muted:track?.muted,context:s.ctx?.state};
 }
+function pausePlayer(s,epoch){
+  clearTimeout(s.next);
+  s.connection?.close();
+  s.connection=null;
+  s.adEpoch=s.epoch=epoch;
+  s.waitForMain=true;
+  s.ready=s.started=false;
+  s.lastRetry=-Infinity;
+  s.lastText=null;
+  s.used=s.queue.length=0;
+  s.text.reset();
+  // Keep the loaded worker and native port. The next first window resets
+  // the model's streaming cache, including arrival-order speaker colors.
+  s.speakers?.reset();
+  notify(s,'waitingForMain');
+}
 function open(s) {
-  if (active !== s) return;
+  if (active !== s || s.waitForMain) return;
   s.connection = gemini.connect(s.key, s.terms, {
     target:s.target, members:s.members, sourceText:!!s.delay,
     ready() {
@@ -160,7 +176,7 @@ async function start(m) {
     if(s.delay)s.playout=new PlayoutQueue(s.delay,publish,
       (at,seq)=>s.speakers?.cue(seq,at) ?? null,
       ()=>fail(s,'無法載入語音偵測，請將延遲設成 0 秒再試。'));
-    s.waitForMain=m.direct && m.waitForMain;
+    s.waitForMain=m.direct && (m.waitForMain || !!s.adEpoch);
     s.receive = ({data}) => {
       if (active !== s) return;
       if(!(data instanceof ArrayBuffer) || data.byteLength!==packetBytes){
@@ -216,6 +232,10 @@ chrome.runtime.onMessage.addListener((m, sender, reply) => {
         if(diag)diag.rebind=m.rebind;
         return;
       }
+      // The first fresh packet also handles an ad starting during setup.
+      const adEpoch=m.adEpoch||0;
+      if(adEpoch>(active.adEpoch||0) && adEpoch>active.epoch)pausePlayer(active,adEpoch);
+      if(m.pause || adEpoch!==(active.adEpoch||0))return;
       active.receive?.({data:decodePlayerPCM(m.pcm)});
     }
     return;

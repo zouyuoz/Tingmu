@@ -117,7 +117,10 @@
     attached.removeEventListener('seeking',seek);
     attached=next;
     attached.addEventListener('seeking',seek);
-    if(trackSession)trackSession.reason='video';
+    if(trackSession){
+      trackSession.reason='video';
+      trackSession.attempts=trackSession.retryAt=0;
+    }
   }
   let trackSession;
   function releaseInput(s){
@@ -135,82 +138,130 @@
       if(!track || track.readyState==='ended')throw Error('No audio');
       const source=s.ctx.createMediaStreamSource(new MediaStream([track]));
       source.connect(s.node);
-      releaseInput(s);
       Object.assign(s,{stream,source,track,bound:attached,src:attached.currentSrc,reason:null});
     } catch(e){
       stream.getTracks().forEach(t=>t.stop());
       throw e;
     }
   }
-  // A captured stream can replace its audio track without changing the
-  // video element. A Web Audio source still reads the original track.
+  function disposeCapture(s){
+    const {ctx,node}=s;
+    // Invalidate async setup and queued port messages before releasing tracks.
+    s.ctx=s.node=null;
+    if(node){
+      node.port.onmessage=null;
+      node.port.close();
+      node.disconnect();
+    }
+    releaseInput(s);
+    s.stream=s.source=s.track=s.bound=s.src=null;
+    ctx?.close().catch(()=>{});
+  }
+  function pauseForAd(s){
+    clearTimeout(s.settle);
+    s.settle=null;
+    if(s.ad)return;
+    s.ad=true;
+    s.adEpoch=++epoch;
+    s.attempts=s.retryAt=0;
+    s.reason='ad-end';
+    s.verifying=false;
+    clear();
+    disposeCapture(s);
+    chrome.runtime.sendMessage({target:'playerPCM',sid:s.sid,adEpoch:s.adEpoch,pause:true}).catch(()=>{});
+  }
+  function reportCapture(s,ok){
+    const reason=s.lastRebind.reason;
+    s.lastRebind={time:Date.now(),reason,ok};
+    chrome.runtime.sendMessage({target:'playerPCM',sid:s.sid,rebind:{reason,ok}}).catch(()=>{});
+  }
+  async function buildCapture(s){
+    const ctx=s.ctx=new AudioContext({sampleRate:16000});
+    try {
+      await ctx.audioWorklet.addModule(chrome.runtime.getURL('pcm.js'));
+      if(s.ctx!==ctx)return;
+      if(showingAd())return pauseForAd(s);
+      const node=s.node=new AudioWorkletNode(ctx,'pcm',{channelCount:1,channelCountMode:'explicit'});
+      node.port.onmessage=({data})=>{
+        if(s.ctx!==ctx || !connected() || s.ad)return;
+        s.chunks=(s.chunks||0)+1;
+        if(new Int16Array(data).some(x=>x!==0)){
+          s.signal=(s.signal||0)+1;
+          s.lastSound=performance.now();
+          if(s.verifying){
+            s.verifying=false;
+            reportCapture(s,true);
+          }
+          if(s.reason==='silence')s.reason=null;
+          s.attempts=s.retryAt=0;
+        }
+        const pcm=btoa(String.fromCharCode(...new Uint8Array(data)));
+        chrome.runtime.sendMessage({target:'playerPCM',sid:s.sid,adEpoch:s.adEpoch,pcm}).catch(()=>{});
+      };
+      node.connect(ctx.destination);
+      bindInput(s);
+      s.lastSound=performance.now();
+      await ctx.resume();
+    } catch(e){
+      if(s.ctx!==ctx)return;
+      disposeCapture(s);
+      throw e;
+    }
+  }
   function monitorInput(){
     if(!connected())return;
     check();
     const s=trackSession;
-    if(!s?.node)return;
-    const ad=showingAd();
-    if(s.ad && !ad){
-      s.reason='ad-end';
-      s.attempts=s.retryAt=0;
+    if(!s)return;
+    if(showingAd())return pauseForAd(s);
+    if(s.ad){
+      // Ignore short gaps between consecutive ads.
+      if(!s.settle)s.settle=setTimeout(()=>{
+        s.settle=null;
+        if(trackSession!==s || showingAd())return;
+        s.ad=false;
+        monitorInput();
+      },450);
+      return;
     }
-    s.ad=ad;
     const now=performance.now();
-    if(ad || !attached.isConnected || attached.paused || attached.ended ||
+    if(!attached.isConnected || attached.paused || attached.ended ||
        attached.seeking || attached.readyState<2 || attached.muted || !attached.volume){
       s.lastSound=now;
       return;
     }
-    if(s.ctx.state==='suspended')s.ctx.resume().catch(()=>{});
+    if(s.ctx && !s.node)return;
+    if(s.ctx?.state==='suspended')s.ctx.resume().catch(()=>{});
     if(!s.track)s.reason ||= 'initial';
-    else if(s.src!==attached.currentSrc)s.reason ||= 'source';
-    if(s.track && (s.track.readyState==='ended' || !s.stream.getAudioTracks().includes(s.track)))
+    else if(s.src!==attached.currentSrc || s.bound!==attached)s.reason ||= 'source';
+    else if(s.track.readyState==='ended' || !s.stream.getAudioTracks().includes(s.track))
       s.reason ||= 'track';
-    // Digital silence can be genuine. Back off until sound returns.
-    if(!s.reason && now-s.lastSound>=6000 && s.attempts<4)s.reason='silence';
-    if(!s.reason || now<s.retryAt)return;
-    const reason=s.reason;
+    if(!s.reason && now-s.lastSound>=6000)s.reason='silence';
+    if(!s.reason || now<s.retryAt || s.attempts>=4)return;
+    if(s.verifying)reportCapture(s,false);
+    s.lastRebind={time:Date.now(),reason:s.reason,ok:null};
+    s.verifying=true;
     s.attempts++;
-    s.retryAt=now+Math.min(30000,2000*2**(s.attempts-1));
-    let ok=false;
-    try { bindInput(s); ok=true; s.lastSound=now; }
-    catch { /* Metadata and audio tracks may become ready separately. */ }
-    s.lastRebind={time:Date.now(),reason,ok};
-    chrome.runtime.sendMessage({target:'playerPCM',sid:s.sid,rebind:{reason,ok}}).catch(()=>{});
+    s.retryAt=now+2000*2**(s.attempts-1);
+    s.reason=null;
+    disposeCapture(s);
+    buildCapture(s).catch(()=>{
+      if(trackSession!==s || s.ad)return;
+      reportCapture(s,false);
+      s.verifying=false;
+      if(s.attempts>=4)send('trackEnded');
+    });
   }
   async function captureTrack(sid){
-    const session=trackSession={sid,ad:showingAd(),lastSound:performance.now(),attempts:0,retryAt:0};
-    const ctx=session.ctx=new AudioContext({sampleRate:16000});
-    await ctx.audioWorklet.addModule(chrome.runtime.getURL('pcm.js'));
-    if(trackSession!==session)return;
-    const node=new AudioWorkletNode(ctx,'pcm',{channelCount:1,channelCountMode:'explicit'});
-    session.node=node;
-    node.port.onmessage=({data})=>{
-      if(trackSession!==session || !connected())return;
-      session.chunks=(session.chunks||0)+1;
-      const signal=new Int16Array(data).some(x=>x!==0);
-      if(signal)session.signal=(session.signal||0)+1;
-      if(session.ad)return;
-      if(signal){
-        session.lastSound=performance.now();
-        session.attempts=0;
-        if(session.reason==='silence')session.reason=null;
-        if(!session.reason)session.retryAt=0;
-      }
-      const pcm=btoa(String.fromCharCode(...new Uint8Array(data)));
-      chrome.runtime.sendMessage({target:'playerPCM',sid,pcm}).catch(()=>{});
-    };
-    node.connect(ctx.destination);
-    if(!session.ad && !showingAd())bindInput(session);
-    await ctx.resume();
-    return {waitForMain:!session.track};
+    const s=trackSession={sid,ad:showingAd(),adEpoch:0,attempts:0,retryAt:0};
+    if(!s.ad)await buildCapture(s);
+    if(trackSession===s)return {waitForMain:!s.track};
   }
   function stop() {
     audioInspector.stop();
     const session=trackSession;
     trackSession=null;
-    if(session)releaseInput(session);
-    session?.ctx?.close();
+    if(session){clearTimeout(session.settle);disposeCapture(session);}
     delayed?.close();
     delayed=null;
     clearInterval(timer);
@@ -258,7 +309,7 @@
     observer.observe(container);
     controlsObserver = new MutationObserver(()=>{
       layout();
-      if(trackSession && showingAd())trackSession.ad=true;
+      if(trackSession && showingAd())pauseForAd(trackSession);
       else if(trackSession?.ad)monitorInput();
     });
     controlsObserver.observe(container, {attributes:true, attributeFilter:['class'], childList:true});
@@ -280,7 +331,7 @@
         const signal=s?.signal||0;
         if(s)s.chunks=s.signal=0;
         return {sid:m.sid,chunks,signal,enabled:s?.track?.enabled,adGate:s?.ad,attempts:s?.attempts,direct:!!m.direct,ad:showingAd(),selected:attached,bound:s?.bound,
-          track:s?.track?.readyState || '未連接',muted:s?.track?.muted,context:s?.ctx.state,
+          track:s?.track?.readyState || '未連接',muted:s?.track?.muted,context:s?.ctx?.state,
           changed:s?.src!==s?.bound?.currentSrc,rebind:s?.lastRebind};
       });
       if(m.direct){

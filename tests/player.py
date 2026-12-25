@@ -13,12 +13,19 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp,sync_playwri
   let trackSession;
   document.addEventListener('simulate-silence',()=>{trackSession.track.enabled=false});
   document.addEventListener('probe-track',()=>{
-    document.body.dataset.track=trackSession.track.id;
+    document.body.dataset.track=trackSession?.track?.id||'';
+    document.body.dataset.context=trackSession?.ctx?.state||'';
+    if(trackSession?.ctx){
+      window.contexts??=new Set();
+      window.contexts.add(trackSession.ctx);
+      document.body.dataset.count=window.contexts.size;
+      document.body.dataset.closed=[...window.contexts].filter(c=>c.state==='closed').length;
+    }
   });
  """),encoding='utf8')
  for f,code in [('worker.js','keyStore.exists=async()=>true;'),('audio.js',"""keyStore.read=async()=>'fixture';
- let frames=0;gemini.connect=(k,t,h)=>{setTimeout(h.ready,10);return {send:b=>{if(b.some(x=>x))frames++;return true},close(){}}};
- chrome.runtime.onMessage.addListener((m,s,r)=>{if(m.probe)r(frames)});""")]:
+ let frames=0,opens=0,closes=0;gemini.connect=(k,t,h)=>{opens++;setTimeout(h.ready,10);return {send:b=>{if(b.some(x=>x))frames++;return true},close(){closes++}}};
+ chrome.runtime.onMessage.addListener((m,s,r)=>{if(m.connections)r([opens,closes]);if(m.probe)r(frames)});""")]:
   with (ext/f).open('a') as out:out.write('\n'+code)
  c=pw.chromium.launch_persistent_context(Path(tmp)/'profile',channel='chromium',headless=True,args=['--mute-audio','--autoplay-policy=no-user-gesture-required','--disable-extensions-except='+str(ext),'--load-extension='+str(ext)])
  s=c.service_workers[0] if c.service_workers else c.wait_for_event('serviceworker')
@@ -63,7 +70,7 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp,sync_playwri
  def track():
   return p.evaluate("""()=>{document.dispatchEvent(new Event('probe-track'));return document.body.dataset.track}""")
  def recovered(old):
-  p.wait_for_function("""id=>{document.dispatchEvent(new Event('probe-track'));return document.body.dataset.track!==id}""",arg=old,timeout=11000)
+  p.wait_for_function("""id=>{document.dispatchEvent(new Event('probe-track'));return !!document.body.dataset.track && document.body.dataset.track!==id}""",arg=old,timeout=11000)
   before=s.evaluate("chrome.runtime.sendMessage({probe:true})")
   p.wait_for_timeout(750)
   assert s.evaluate("chrome.runtime.sendMessage({probe:true})")>before
@@ -76,9 +83,22 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp,sync_playwri
  old=track()
  p.evaluate("""()=>{document.querySelector('#movie_player').classList.add('ad-showing');
    document.dispatchEvent(new Event('simulate-silence'))}""")
- p.wait_for_timeout(500)
+ p.wait_for_timeout(300)
+ assert not track()
+ assert s.evaluate("current()")['waitForMain']
+ def connections():return s.evaluate("chrome.runtime.sendMessage({connections:true})")
+ assert connections()==[1,1]
  p.evaluate("document.querySelector('#movie_player').classList.remove('ad-showing')")
+ p.wait_for_timeout(150)
+ p.evaluate("document.querySelector('#movie_player').classList.add('ad-interrupting')")
+ p.wait_for_timeout(600)
+ assert not track() and connections()==[1,1]
+ p.evaluate("document.querySelector('#movie_player').classList.remove('ad-interrupting')")
  recovered(old)
+ assert p.evaluate('document.body.dataset.count')=='2'
+ assert p.evaluate('document.body.dataset.closed')=='1'
+ assert connections()==[2,1]
+ print('Consecutive ads closed capture and Gemini, rebuilt once in a fresh AudioContext')
  old=track()
  p.evaluate("document.dispatchEvent(new Event('simulate-silence'))")
  report.filter(has_text='聽幕未收到有效音訊').wait_for(timeout=4600)
@@ -97,12 +117,31 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp,sync_playwri
    v.pause();v.replaceWith(next);await next.play()}""")
  recovered(old)
  print('Recovered nonzero audio after ad, silent live track and video replacement')
+ old=track()
+ p.evaluate("""async()=>{
+   const v=document.querySelector('video');
+   document.querySelector('#movie_player').classList.add('ad-showing');
+   v.src='/midroll.wav';await v.play();
+ }""")
+ p.wait_for_timeout(500)
+ p.evaluate("""async()=>{
+   const v=document.querySelector('video');
+   v.src='/resume.wav';await v.play();v.currentTime=1;
+   document.querySelector('#movie_player').classList.remove('ad-showing');
+ }""")
+ recovered(old)
+ assert connections()==[3,2]
+ print('Same video element recovered after swapping ad and main sources')
  box=btn.locator('img').bounding_box()
  assert (box['width'],box['height'])==(28,24)
  assert box['x'].is_integer() and box['y'].is_integer()
  p.locator('#movie_player').screenshot(path=str(base/'.test-output/player.png'))
+ p.evaluate("document.querySelector('#movie_player').classList.add('ad-showing')")
+ p.wait_for_timeout(250)
+ p.evaluate("document.querySelector('#movie_player').classList.remove('ad-showing')")
  p.keyboard.press('Space')
- p.wait_for_timeout(350)
+ p.wait_for_timeout(850)
+ assert not track()
  assert not s.evaluate("current()").get('active')
  assert btn.locator('img').get_attribute('src').endswith('Off.svg')
  p.keyboard.press('Tab')

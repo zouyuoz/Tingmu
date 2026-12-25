@@ -83,6 +83,7 @@ async function route(m, sender) {
     if (m.cmd === 'ready') {
       await status({...state, ready: true, waitForMain:false, reconnecting:false});
     }
+    if (m.cmd === 'waitingForMain') await status({...state,ready:false,waitForMain:true,reconnecting:false});
     if (m.cmd === 'reconnecting') await status({...state, ready:false, reconnecting:true});
     if (m.cmd === 'error') await stop(state, m.message);
     if (m.cmd === 'caption') {

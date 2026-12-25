@@ -8,20 +8,46 @@ function fixture(){
     setTimeout(){},clearTimeout(){},setInterval(){},clearInterval(){},
     chrome:{runtime:{getURL:x=>x,onMessage:{addListener:f=>listeners.push(f)},sendMessage:async()=>{}}},
     Worker:class{postMessage(m){this.job=m}},
-    LiveText:class{},keyStore:{read:async()=>true},
-    gemini:{connect(k,terms,h){h.ready();return {send:b=>{sent.push(Buffer.from(b));return true}}}}
+    LiveText:class{reset(){this.resets=(this.resets||0)+1}},keyStore:{read:async()=>true},
+    gemini:{connect(k,terms,h){h.ready();return {close(){this.closed=true},send:b=>{sent.push(Buffer.from(b));return true}}}}
   });
   for(const name of ['diagnostics','speakers','audio']){
     vm.runInContext(fs.readFileSync(__dirname+'/../extension/'+name+'.js','utf8'),ctx);
   }
   const api=vm.runInContext('({start,session:()=>active})',ctx);
-  return {...api,sent,stats:(id=7)=>{
+  return {...api,sent,player:msg=>listeners.at(-1)(
+    {target:'playerPCM',sid:'s',...msg},{tab:{id:7},frameId:0}),stats:(id=7)=>{
     let result;
     listeners.at(-1)({target:'audioStats',sid:'s'},{tab:{id,audible:true},frameId:0},r=>result=r);
     return result;
   },advance:ms=>t+=ms,send:pcm=>listeners.at(-1)(
     {target:'playerPCM',sid:'s',pcm},{tab:{id:7},frameId:0})};
 }
+test('mid-roll keeps warm speaker worker but discards old audio, scores and transcript',async()=>{
+  const f=fixture();
+  await f.start({sid:'s',tab:7,direct:true,speakerColors:true});
+  const s=f.session(),engine=s.speakers,w=engine.worker,connection=s.connection;
+  const pcm=Buffer.alloc(1024,1).toString('base64');
+  w.onmessage({data:{type:'ready'}});
+  for(let i=0;i<22;i++)f.send(pcm);
+  const previous=w.job;
+  assert.ok(engine.busy && s.used);
+  f.player({pause:true,adEpoch:1});
+  assert.ok(connection.closed && s.waitForMain);
+  assert.equal(s.used,0);
+  assert.equal(s.text.resets,1);
+  w.onmessage({data:{type:'scores',...previous,probs:new Float32Array(384).fill(1)}});
+  assert.equal(engine.timeline.frames.length,0);
+  f.send(pcm); // queued before the ad
+  f.player({adEpoch:1,pcm:Buffer.alloc(1024).toString('base64')});
+  assert.equal(s.connection,null);
+  assert.equal(engine.used,0);
+  for(let i=0;i<21;i++)f.player({adEpoch:1,pcm});
+  assert.ok(s.ready && !s.waitForMain && s.connection!==connection);
+  assert.equal(s.speakers.worker,w);
+  assert.equal(w.job.first,true);
+  assert.notEqual(w.job.run,previous.run);
+});
 test('audio diagnostics separate missing, silent and submitted packets without speaker inference',async()=>{
   const f=fixture();
   await f.start({sid:'s',tab:7,direct:true,speakerColors:false});
