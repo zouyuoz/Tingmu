@@ -95,6 +95,31 @@ test('one-use session carries glossary and 16k PCM without putting the API key i
   } finally { c.close(); }
 });
 
+test('target-language speech is captioned in immediate and delayed sessions', async () => {
+  for (const sourceText of [false,true]) {
+    const {gemini,requests,sockets}=fakeBrowser();
+    const c=gemini.connect('TEST_ONLY',{}, {target:'en',sourceText,end:assert.fail});
+    try {
+      await later();
+      sockets[0].onopen();
+      const setup=sockets[0].sent[0].setup;
+      assert.deepEqual(JSON.parse(requests[0].config.body).bidiGenerateContentSetup,setup);
+      assert.deepEqual(setup.generationConfig.translationConfig,{targetLanguageCode:'en',echoTargetLanguage:true});
+      assert.ok(setup.outputAudioTranscription);
+      assert.equal(!!setup.inputAudioTranscription,sourceText);
+    } finally { c.close(); }
+  }
+});
+
+test('adjacent echoed and translated English sentences stay separate',()=>{
+  const {LiveText}=fakeBrowser(),rows=[];
+  const live=new LiveText(({text,final})=>{if(final)rows.push(text)});
+  live.accept({outputTranscription:{text:'library tomorrow morning.'}});
+  live.accept({outputTranscription:{text:'Remember to bring a blue umbrella.',finished:true}});
+  assert.equal(rows[0],'library tomorrow morning.');
+  assert.equal(rows.slice(1).join(' '),'Remember to bring a blue umbrella.');
+});
+
 test('connection check sends no audio and a cancelled handshake cannot open a socket', async () => {
   const {gemini,sockets} = fakeBrowser();
   const verification = gemini.verify('fake');

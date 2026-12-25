@@ -34,7 +34,8 @@ const gemini = (() => {
     return {
       model, systemInstruction:{parts:[{text}]}, outputAudioTranscription:{},
       generationConfig:{responseModalities:['AUDIO'], translationConfig:{
-        targetLanguageCode:code, echoTargetLanguage:false
+        // Captions come from output audio transcription, including same-language speech.
+        targetLanguageCode:code, echoTargetLanguage:true
       }}
     };
   }
@@ -144,6 +145,8 @@ class LiveText {
   accept(content) {
     const part = content.outputTranscription;
     const delta = part?.text || '';
+    // Echoed and translated sentences can arrive without a separating space.
+    if (/[a-z]{3,}\.$/.test(this.pending) && /^[A-Z][a-z]/.test(delta)) this.emit(true);
     for (const char of delta) {
       this.pending += char;
       if ('。！？!?\n'.includes(char) || this.pending.length >= 38 ||
