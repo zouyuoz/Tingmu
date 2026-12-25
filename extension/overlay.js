@@ -17,7 +17,15 @@
     }
   }
   const player = () => document.querySelector('#movie_player');
-  const video = () => player()?.querySelector('video.html5-main-video') || player()?.querySelector('video');
+  const showingAd = () => !!player()?.matches('.ad-showing,.ad-interrupting');
+  function video(){
+    // A paused ad can remain the first "main" video after a pre-roll.
+    const videos=Array.from(player()?.querySelectorAll('video') || []);
+    const playing=videos.filter(v=>!v.paused && !v.ended && v.readyState>=2);
+    const audible=playing.filter(v=>!v.muted && v.volume>0);
+    const pool=audible.length?audible:playing.length?playing:videos;
+    return pool.find(v=>v.classList.contains('html5-main-video')) || pool[0];
+  }
   const key = () => new URL(location.href).searchParams.get('v') || location.pathname;
   const captions = new CaptionWindow();
   const palette = ['#9fe2ff','#ffe496','#a4f5ba','#e4b9ff','#ffb8b1','#91faed','#ffc28a','#c7ceff'];
@@ -93,6 +101,7 @@
     for (const line of lines) line.textContent = '';
   }
   function seek() {
+    if(trackSession && (trackSession.ad || showingAd() || !trackSession.track))return;
     delayed?.reset();
     clear();
     send('reset', {epoch: ++epoch});
@@ -104,7 +113,7 @@
     const next=video();
     if(next===attached)return;
     if(delayed)return leave();
-    if(!next || container.classList.contains('ad-showing'))return;
+    if(!next || showingAd())return;
     attached.removeEventListener('seeking',seek);
     attached=next;
     attached.addEventListener('seeking',seek);
@@ -139,9 +148,12 @@
     if(!connected())return;
     check();
     const s=trackSession;
-    if(!s?.track)return;
-    const ad=container.classList.contains('ad-showing');
-    if(s.ad && !ad)s.reason='ad-end';
+    if(!s?.node)return;
+    const ad=showingAd();
+    if(s.ad && !ad){
+      s.reason='ad-end';
+      s.attempts=s.retryAt=0;
+    }
     s.ad=ad;
     const now=performance.now();
     if(ad || !attached.isConnected || attached.paused || attached.ended ||
@@ -150,8 +162,9 @@
       return;
     }
     if(s.ctx.state==='suspended')s.ctx.resume().catch(()=>{});
-    if(s.src!==attached.currentSrc)s.reason ||= 'source';
-    if(s.track.readyState==='ended' || !s.stream.getAudioTracks().includes(s.track))
+    if(!s.track)s.reason ||= 'initial';
+    else if(s.src!==attached.currentSrc)s.reason ||= 'source';
+    if(s.track && (s.track.readyState==='ended' || !s.stream.getAudioTracks().includes(s.track)))
       s.reason ||= 'track';
     // Digital silence can be genuine. Back off until sound returns.
     if(!s.reason && now-s.lastSound>=6000 && s.attempts<4)s.reason='silence';
@@ -165,14 +178,14 @@
     chrome.runtime.sendMessage({target:'playerPCM',sid:s.sid,rebind:{reason,ok}}).catch(()=>{});
   }
   async function captureTrack(sid){
-    const session=trackSession={sid,lastSound:performance.now(),attempts:0,retryAt:0};
+    const session=trackSession={sid,ad:showingAd(),lastSound:performance.now(),attempts:0,retryAt:0};
     const ctx=session.ctx=new AudioContext({sampleRate:16000});
     await ctx.audioWorklet.addModule(chrome.runtime.getURL('pcm.js'));
     if(trackSession!==session)return;
     const node=new AudioWorkletNode(ctx,'pcm',{channelCount:1,channelCountMode:'explicit'});
     session.node=node;
     node.port.onmessage=({data})=>{
-      if(trackSession!==session || !connected())return;
+      if(trackSession!==session || !connected() || session.ad)return;
       if(new Int16Array(data).some(x=>x!==0)){
         session.lastSound=performance.now();
         session.attempts=0;
@@ -183,8 +196,9 @@
       chrome.runtime.sendMessage({target:'playerPCM',sid,pcm}).catch(()=>{});
     };
     node.connect(ctx.destination);
-    bindInput(session);
+    if(!session.ad && !showingAd())bindInput(session);
     await ctx.resume();
+    return {waitForMain:!session.track};
   }
   function stop() {
     const session=trackSession;
@@ -238,7 +252,8 @@
     observer.observe(container);
     controlsObserver = new MutationObserver(()=>{
       layout();
-      if(trackSession && container.classList.contains('ad-showing'))trackSession.ad=true;
+      if(trackSession && showingAd())trackSession.ad=true;
+      else if(trackSession?.ad)monitorInput();
     });
     controlsObserver.observe(container, {attributes:true, attributeFilter:['class'], childList:true});
     container.addEventListener('pointerenter', layout);
@@ -254,7 +269,7 @@
       if (m.delay) delayed=new DelayedVideo(attached,container,m.delay,()=>send('videoFailed'));
       timer = setInterval(monitorInput, 1000);
       if(m.direct){
-        captureTrack(m.sid).then(()=>reply(true),()=>{stop();reply(false);});
+        captureTrack(m.sid).then(result=>reply(result || false),()=>{stop();reply(false);});
         return true;
       }
     }

@@ -18,6 +18,24 @@ function fixture(){
   return {...api,sent,advance:ms=>t+=ms,send:pcm=>listeners.at(-1)(
     {target:'playerPCM',sid:'s',pcm},{tab:{id:7},frameId:0})};
 }
+test('pre-roll waits through silence and keeps the first audible packet for translation and speakers',async()=>{
+  const f=fixture();
+  await f.start({sid:'s',tab:7,direct:true,waitForMain:true,speakerColors:true});
+  const s=f.session();
+  f.advance(185000);
+  f.send(Buffer.alloc(1024).toString('base64'));
+  assert.equal(s.connection,undefined);
+  assert.equal(s.speakers.used,0);
+  const data=Buffer.alloc(1024,1);
+  f.send(data.toString('base64'));
+  assert.equal(s.ready,true);
+  const connection=s.connection;
+  f.send(data.toString('base64'));
+  f.send(data.toString('base64'));
+  assert.equal(s.connection,connection);
+  assert.equal(s.speakers.used,1536);
+  assert.deepEqual(f.sent,[Buffer.concat([data,data,data])]);
+});
 test('player PCM stays signed, 512 samples per packet, identical to toolbar',async()=>{
   const f=fixture();
   assert.ok((await f.start({sid:'s',tab:7,direct:true,speakerColors:true})).ok);

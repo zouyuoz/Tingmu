@@ -117,7 +117,7 @@ function render(s = {}) {
   speakerStatus=s.speakerStatus;
   $('backend').textContent=active?s.backend||'':'';
   showSpeaker();
-  $('tag').textContent = active ? (s.ready ? '翻譯中' : s.reconnecting ? '重新連線中' : '連線中') : translationLanguages[$('target').value][0];
+  $('tag').textContent = active ? (s.ready ? '翻譯中' : s.waitForMain ? '等待正片音訊' : s.reconnecting ? '重新連線中' : '連線中') : translationLanguages[$('target').value][0];
   $('tag').classList.toggle('live', active && s.ready);
   $('toggle').textContent = active ? '停止字幕' : configured ? '啟動字幕' : '開始設定';
   $('toggle').className = active ? 'stop' : '';

@@ -85,12 +85,12 @@
     label.textContent=!$('speakerColors').checked?'已關閉':!active?'待機':speakerStatus||'啟動中';
     label.style.color=['失敗','效能不足','音訊格式異常','推論頻率異常'].includes(label.textContent)?'#ffd395':'';
   }
-  function state(on,ready,message,delay){
+  function state(on,ready,message,delay,waitForMain){
     active=!!on;
     if(!active){speakerStatus=null;$('backend').textContent='';}
     showSpeaker();
     $('power').checked=active;
-    $('state').textContent=active?(ready?(delay?'翻譯中 · 延遲 '+delay/1000+' 秒':'翻譯中 · 即時'):'連線中'):'';
+    $('state').textContent=active?(ready?(delay?'翻譯中 · 延遲 '+delay/1000+' 秒':'翻譯中 · 即時'):waitForMain?'等待正片音訊':'連線中'):'';
     icon.src=chrome.runtime.getURL(active?'SparkSubtitleOn.svg':'SparkSubtitleOff.svg');
     button.title=active?'聽幕 · 翻譯中':'聽幕';
     button.setAttribute('aria-label',button.title);
@@ -199,7 +199,7 @@
       $('backend').textContent=m.backend||'';
     if(m.cmd==='speakerStatus'){speakerStatus=m.value;showSpeaker();}
     if(m.cmd==='playerState' && m.speakerStatus)speakerStatus=m.speakerStatus;
-    if(m.cmd==='playerState')state(m.active,m.ready,m.message,m.delay);
+    if(m.cmd==='playerState')state(m.active,m.ready,m.message,m.delay,m.waitForMain);
     if(m.cmd==='stop')state(false,false,m.message);
   });
   chrome.storage.onChanged.addListener((changes,area)=>{

@@ -134,11 +134,17 @@ async function start(m) {
     if(s.delay)s.playout=new PlayoutQueue(s.delay,publish,
       (at,seq)=>s.speakers?.cue(seq,at) ?? null,
       ()=>fail(s,'無法載入語音偵測，請將延遲設成 0 秒再試。'));
+    s.waitForMain=m.direct && m.waitForMain;
     s.receive = ({data}) => {
       if (active !== s) return;
       if(!(data instanceof ArrayBuffer) || data.byteLength!==packetBytes){
         s.speakers?.diag?.invalidPacket();
         return;
+      }
+      if(s.waitForMain){
+        if(!new Uint8Array(data).some(x=>x!==0))return;
+        s.waitForMain=false;
+        open(s);
       }
       s.frame.set(new Uint8Array(data), s.used);
       s.playout?.feed(data,performance.now());
@@ -158,7 +164,7 @@ async function start(m) {
     s.idleTimer = setInterval(() => {
       if (s.ready && performance.now() - s.lastAudio > 180000) fail(s, gemini.messages.silence);
     }, 5000);
-    open(s);
+    if(!s.waitForMain)open(s);
     s.enginePref=m.enginePref;
     speakerMode(s, m.speakerColors === true);
     return {ok:true};
@@ -202,7 +208,7 @@ chrome.runtime.onMessage.addListener((m, sender, reply) => {
     active.speakers?.reset();
     active.queue.length = 0;
     // Coalesce scrubbing, discard stale callbacks, and reset Google context.
-    schedule(active, 250);
+    if(!active.waitForMain)schedule(active, 250);
   }
   reply(true);
 });

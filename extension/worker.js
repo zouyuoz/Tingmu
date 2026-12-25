@@ -4,7 +4,7 @@ const current = async () => (await chrome.storage.session.get('state')).state ||
 const page = (id, cmd, data = {}) => chrome.tabs.sendMessage(id, {cmd, ...data});
 async function status(state) {
   await chrome.storage.session.set({state});
-  if(state.tab)await page(state.tab,'playerState',{active:true,ready:state.ready,delay:state.delay}).catch(()=>{});
+  if(state.tab)await page(state.tab,'playerState',{active:true,ready:state.ready,delay:state.delay,waitForMain:state.waitForMain}).catch(()=>{});
   await chrome.action.setBadgeBackgroundColor({color: '#126956'});
   await chrome.action.setBadgeText({text: state.active ? (state.ready ? '中' : '…') : ''});
 }
@@ -36,9 +36,12 @@ async function start({tab, terms, members, inPlayer}) {
   });
   const delay=Number.isInteger(delaySeconds)?Math.max(0,Math.min(10,delaySeconds))*1000:0;
   await status({active:true,tab,sid,delay});
-  if (!(await page(tab, 'start',{delay,direct,sid}))) throw Error(direct?'無法讀取影片音軌，請改從 Chrome 工具列啟動聽幕。':'播放器已變更，請重試。');
+  const capture=await page(tab,'start',{delay,direct,sid});
+  if (!capture) throw Error(direct?'無法讀取影片音軌，請改從 Chrome 工具列啟動聽幕。':'播放器已變更，請重試。');
+  const waitForMain=direct && capture.waitForMain===true;
+  if(waitForMain)await status({active:true,tab,sid,delay,waitForMain});
   const {speakerColors,enginePref,targetLanguage} = await chrome.storage.local.get({speakerColors:false,enginePref:'auto',targetLanguage:'zh-Hant'});
-  const reply = await off('start', {streamId, direct, tab, terms, members, delay, sid, speakerColors, enginePref, targetLanguage});
+  const reply = await off('start', {streamId, direct, waitForMain, tab, terms, members, delay, sid, speakerColors, enginePref, targetLanguage});
   if (!reply?.ok) throw Error(reply?.error || '音訊初始化失敗。');
 }
 async function route(m, sender) {
@@ -49,7 +52,7 @@ async function route(m, sender) {
   const tab=sender.tab?.id;
   if(tab && sender.frameId===0 && sender.origin==='https://www.youtube.com' && m.cmd==='player'){
     const mine=state.active && state.tab===tab;
-    const show=message=>page(tab,'playerState',{active:!!mine,ready:state.ready,delay:state.delay,speakerStatus:mine?state.speakerStatus:null,backend:mine?state.backend:null,message});
+    const show=message=>page(tab,'playerState',{active:!!mine,ready:state.ready,delay:state.delay,waitForMain:state.waitForMain,speakerStatus:mine?state.speakerStatus:null,backend:mine?state.backend:null,message});
     if(m.action==='options')return chrome.runtime.openOptionsPage();
     if(m.action==='stop' && mine)return stop(state);
     if(m.action!=='start')return show();
@@ -78,7 +81,7 @@ async function route(m, sender) {
       await page(state.tab,'speakerStatus',{value:m.value,backend:m.backend}).catch(()=>{});
     }
     if (m.cmd === 'ready') {
-      await status({...state, ready: true, reconnecting:false});
+      await status({...state, ready: true, waitForMain:false, reconnecting:false});
     }
     if (m.cmd === 'reconnecting') await status({...state, ready:false, reconnecting:true});
     if (m.cmd === 'error') await stop(state, m.message);

@@ -36,10 +36,25 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp,sync_playwri
  assert btn.evaluate("b=>b.nextElementSibling.classList.contains('ytp-subtitles-button')")
  btn.click(timeout=4000)
  p.locator('#movie_player').screenshot(path=str(base/'.test-output/player-off.png'))
+ # Start on a playing pre-roll. YouTube can keep the ad video first in
+ # the DOM, paused and muted, while the next main video starts playing.
+ p.evaluate("document.querySelector('#movie_player').classList.add('ad-showing')")
  p.keyboard.press('Space')
+ p.wait_for_timeout(1300)
+ assert s.evaluate('current()')['waitForMain']
+ assert s.evaluate("chrome.runtime.sendMessage({probe:true})")==0, 'captured pre-roll audio'
+ p.evaluate("""async()=>{
+   const ad=document.querySelector('video'),main=ad.cloneNode();
+   ad.pause();ad.muted=true;ad.className=main.className='html5-main-video';
+   ad.after(main);await main.play();
+   document.querySelector('#movie_player').classList.remove('ad-showing');
+ }""")
  p.wait_for_timeout(2400)
  assert s.evaluate('current()')['ready']
+ assert not s.evaluate('current()')['waitForMain']
  assert s.evaluate("chrome.runtime.sendMessage({probe:true})")>0
+ p.evaluate("document.querySelector('video').remove()")
+ print('Started during pre-roll, skipped ad and captured the second video')
  assert btn.locator('img').get_attribute('src').endswith('On.svg')
  assert s.evaluate('current()')['delay']==0
  assert p.locator('#movie_player > canvas').count()==0
