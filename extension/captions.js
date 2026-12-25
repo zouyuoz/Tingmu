@@ -23,7 +23,8 @@ class CaptionWindow {
       this.last = seq;
       // The scheduled cue has already waited in the audio buffer.
       if(message.scheduled && this.visible.length>=2)this.visible.shift();
-      item = {seq, shown: null};
+      // Only a new cue gets a deadline. Revisions must not restart the wait.
+      item = {seq, shown: null, deadline: now + 500};
       this.waiting.push(item);
       // Bound accumulated delay if people speak faster than two slots allow.
       if (this.waiting.length > 3) this.waiting.shift();
@@ -57,9 +58,10 @@ class CaptionWindow {
     this.visible = this.visible.filter(item => item.expire > now);
     while (this.waiting.length) {
       if (this.visible.length >= 2) {
-        const first = this.visible[0];
-        if (first.release > now) {
-          wake = Math.min(wake, first.release);
+        // Preserve reading time unless a queued cue would become stale.
+        const due = Math.min(this.visible[0].release, this.waiting[0].deadline);
+        if (due > now) {
+          wake = Math.min(wake, due);
           break;
         }
         this.visible.shift();
