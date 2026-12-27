@@ -41,6 +41,13 @@ with tempfile.TemporaryDirectory(dir=work,ignore_cleanup_errors=True) as tmp,syn
     p=ctx.new_page()
     p.goto(sw.url.replace('worker.js','popup.html'))
     p.locator('#toggle:enabled').wait_for()
+    mode=p.locator('#rightScroll')
+    assert not mode.is_checked()
+    mode.check()
+    p.wait_for_function("async()=> (await chrome.storage.local.get('rightScroll')).rightScroll")
+    sw.evaluate('chrome.storage.local.set({rightScroll:false})')
+    p.wait_for_function("()=> !document.querySelector('#rightScroll').checked")
+    print('Popup scrolling preference synchronized')
     p.locator('#tab-language').click()
     groups=p.locator('#target optgroup')
     assert groups.count()==2

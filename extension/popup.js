@@ -138,6 +138,8 @@ async function init() {
   $('fontWeight').value = captionAppearance.weight(local);
   $('enginePref').value=local.enginePref;
   $('enginePref').onchange=()=>chrome.storage.local.set({enginePref:$('enginePref').value});
+  $('rightScroll').checked = local.rightScroll;
+  $('rightScroll').onchange = () => chrome.storage.local.set({rightScroll:$('rightScroll').checked});
   $('speakerColors').checked = local.speakerColors;
   $('speakerColors').onchange = () => chrome.storage.local.set({speakerColors:$('speakerColors').checked});
   $('members').value = local.members;
@@ -178,6 +180,7 @@ async function init() {
   $('keyState').textContent = configured ? '已儲存' : '尚未設定';
   chrome.storage.onChanged.addListener((changes, area) => {
     if(area==='local' && changes.enginePref)$('enginePref').value=changes.enginePref.newValue||'auto';
+    if(area==='local' && changes.rightScroll)$('rightScroll').checked=!!changes.rightScroll.newValue;
     if(area==='local' && changes.speakerColors){
       $('speakerColors').checked=!!changes.speakerColors.newValue;
       showSpeaker();

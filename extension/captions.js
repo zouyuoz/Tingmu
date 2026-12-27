@@ -1,7 +1,17 @@
 // Each slot represents one utterance. Only revisions of that utterance can
 // change its text. This class uses an injected clock to make timing testable.
 class CaptionWindow {
-  constructor() { this.reset(); }
+  constructor() { this.rolling=false; this.reset(); }
+  get capacity() { return this.rolling ? 5 : 2; }
+  setRolling(enabled,now) {
+    if(this.rolling===enabled)return;
+    this.tick(now);
+    this.rolling=enabled;
+    this.visible=this.visible.slice(-this.capacity);
+    for(const item of this.visible)
+      item.expire=enabled ? item.changed+15000 : item.bottomExpiry;
+    this.tick(now);
+  }
   reset() {
     this.visible = [];
     this.waiting = [];
@@ -22,7 +32,7 @@ class CaptionWindow {
     if (!item) {
       this.last = seq;
       // The scheduled cue has already waited in the audio buffer.
-      if(message.scheduled && this.visible.length>=2)this.visible.shift();
+      if(message.scheduled && this.visible.length>=this.capacity)this.visible.shift();
       // Only a new cue gets a deadline. Revisions must not restart the wait.
       item = {seq, shown: null, deadline: now + 500};
       this.waiting.push(item);
@@ -52,15 +62,16 @@ class CaptionWindow {
       // Start the reading time when the final actually becomes visible.
       const hold = Math.min(4400, Math.max(2200, 850 + [...msg.text].length * 115));
       item.release = now + (item.final ? hold : 0);
-      item.expire = now + (item.final ? Math.max(3200, hold) : 5200);
+      item.bottomExpiry = now + (item.final ? Math.max(3200, hold) : 5200);
+      item.expire = this.rolling ? now + 15000 : item.bottomExpiry;
     };
     this.visible.forEach(paint);
     this.visible = this.visible.filter(item => item.expire > now);
     while (this.waiting.length) {
-      if (this.visible.length >= 2) {
+      if (this.visible.length >= this.capacity) {
         // Preserve reading time unless a queued cue would become stale.
         const due = Math.min(this.visible[0].release, this.waiting[0].deadline);
-        if (due > now) {
+        if (!this.rolling && due > now) {
           wake = Math.min(wake, due);
           break;
         }

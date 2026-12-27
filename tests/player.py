@@ -9,7 +9,7 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp,sync_playwri
  ui=ext/'player.js'
  ui.write_text(ui.read_text(encoding='utf8').replace("attachShadow({mode:'closed'})","attachShadow({mode:'open'})"),encoding='utf8')
  overlay=ext/'overlay.js'
- overlay.write_text(overlay.read_text(encoding='utf8').replace('  let trackSession;',"""
+ overlay.write_text(overlay.read_text(encoding='utf8').replace("attachShadow({mode:'closed'})","attachShadow({mode:'open'})").replace('  let trackSession;',"""
   let trackSession;
   document.addEventListener('simulate-silence',()=>{trackSession.track.enabled=false});
   document.addEventListener('probe-track',()=>{
@@ -76,6 +76,26 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp,sync_playwri
   assert s.evaluate("chrome.runtime.sendMessage({probe:true})")>before
   assert s.evaluate('current()')['sid']==sid
  sid=s.evaluate('current()')['sid']
+ mode=p.locator('#rightScroll')
+ assert not mode.is_checked()
+ mode.check(timeout=2500)
+ p.wait_for_timeout(150)
+ assert s.evaluate("chrome.storage.local.get('rightScroll')")['rightScroll']
+ for i in range(1,7):
+  s.evaluate("seq=>current().then(x=>page(x.tab,'caption',{seq,epoch:0,text:'Caption '+seq,final:true}))",i)
+ p.wait_for_timeout(300)
+ visible=p.get_by_text(re.compile(r'^Caption [0-9]$'))
+ assert visible.all_text_contents()==['Caption '+str(i) for i in range(2,7)]
+ rects=[x.bounding_box() for x in visible.all()]
+ frame=p.locator('#movie_player').bounding_box()
+ assert all(abs(r['x']+r['width']-frame['x']-frame['width']*.98)<1 for r in rects)
+ assert all(a['y']+a['height']<b['y'] for a,b in zip(rects,rects[1:]))
+ mode.uncheck()
+ p.wait_for_timeout(150)
+ assert visible.count()==2
+ r=visible.last.bounding_box()
+ assert abs(r['x']+r['width']/2-frame['x']-frame['width']/2)<1
+ print('Right scrolling, five aligned captions and live return to centered mode passed')
  details=p.locator('#audioDetails summary')
  details.click(timeout=3000)
  report=p.locator('#audioReport')

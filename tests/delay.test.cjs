@@ -59,6 +59,23 @@ test('delayed mode keeps original speech during warm-up and drops it on reset',(
   s.reset();assert.equal(s.used,0);
   s.stop();
 });
+test('rolling captions revise in place, keep speaker color, expire and reset',()=>{
+  const {CaptionWindow}=fixture(),c=new CaptionWindow();
+  c.setRolling(true,0);
+  for(let seq=1;seq<=6;seq++)c.push({seq,scheduled:true,text:String(seq),final:seq<6},seq*100);
+  c.push({seq:6,text:'updated',final:true},700);
+  c.push({seq:6,colorOnly:true,speaker:2},800);
+  assert.equal(c.visible.length,5);
+  assert.equal(c.visible[0].seq,2);
+  assert.equal(c.visible.at(-1).shown.text,'updated');
+  assert.equal(c.visible.at(-1).speaker,2);
+  c.tick(15600);
+  assert.equal(c.visible.length,1);
+  c.tick(15700);
+  assert.equal(c.visible.length,0);
+  c.reset();
+  assert.equal(c.rolling,true);
+});
 test('two reading slots do not block a scheduled cue',()=>{
   const {CaptionWindow}=fixture(),c=new CaptionWindow();
   for(let seq=1;seq<=3;seq++)c.push({seq,scheduled:true,text:'a',final:true},seq*100);

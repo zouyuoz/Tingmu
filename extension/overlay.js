@@ -29,6 +29,7 @@
   const key = () => new URL(location.href).searchParams.get('v') || location.pathname;
   const captions = new CaptionWindow();
   const palette = ['#9fe2ff','#ffe496','#a4f5ba','#e4b9ff','#ffb8b1','#91faed','#ffc28a','#c7ceff'];
+  let stack, lastSeq, motion;
   let attached, id, host, lines = [], timeout, observer;
   let container, controlsObserver, controls;
   let timer, epoch, delayed;
@@ -40,6 +41,20 @@
     for (const line of lines) {
       captionAppearance.apply(line, appearance);
       if (!appearance.speakerColors) line.style.color = '#fff';
+    }
+    if(host && stack){
+      const rolling=appearance.rightScroll;
+      if(rolling!==captions.rolling){
+        motion?.cancel();
+        lastSeq=null;
+        captions.setRolling(rolling,performance.now());
+      }
+      Object.assign(host.style,{
+        left:rolling?'53%':'7%',right:rolling?'2%':'7%',textAlign:rolling?'right':'center',
+        overflow:rolling?'hidden':'visible',flexDirection:'column',justifyContent:'flex-end'
+      });
+      for(const line of lines)line.parentNode.style.paddingTop=rolling?'.35em':'0';
+      render();
     }
     layout();
   }
@@ -66,6 +81,7 @@
       lift = Math.max(0, Math.min(frame.height * .45, frame.bottom - top));
     }
     host.style.bottom = Math.round(gap + lift) + 'px';
+    host.style.maxHeight=appearance.rightScroll?Math.floor(frame.height*.82-gap-lift)+'px':'';
   }
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== 'local' || !Object.keys(appearance).some(k => changes[k])) return;
@@ -85,18 +101,28 @@
     const now = performance.now();
     const next = captions.tick(now);
     const rows = captions.visible;
-    host.style.display = rows.length ? 'block' : 'none';
+    host.style.display = rows.length ? (captions.rolling?'flex':'block') : 'none';
     lines.forEach((line, i) => {
       const msg = rows[i]?.shown;
       line.parentNode.hidden = !msg;
       if (line.textContent !== (msg?.text || '')) line.textContent = msg?.text || '';
       line.style.color = (appearance.speakerColors && palette[rows[i]?.speaker]) || '#fff';
     });
+    const seq=rows.at(-1)?.seq;
+    if(captions.rolling && seq!=null && seq!==lastSeq && !matchMedia('(prefers-reduced-motion: reduce)').matches){
+      const distance=lines[rows.length-1].parentNode.offsetHeight;
+      motion?.cancel();
+      motion=stack.animate([{transform:'translateY('+distance+'px)'},{transform:'translateY(0)'}],
+        {duration:210,easing:'ease-out'});
+    }
+    lastSeq=seq;
     if (Number.isFinite(next)) timeout = setTimeout(render, Math.max(1, next - now));
   }
   function clear() {
     clearTimeout(timeout);
     captions.reset();
+    motion?.cancel();
+    lastSeq=null;
     if (host) host.style.display = 'none';
     for (const line of lines) line.textContent = '';
   }
@@ -276,7 +302,7 @@
     container?.removeEventListener('pointerleave', layout);
     container = controls = null;
     host?.remove();
-    host = null;
+    host = stack = motion = null;
     lines = [];
     document.removeEventListener('yt-navigate-finish', check);
     window.removeEventListener('pagehide', leave);
@@ -295,14 +321,17 @@
     const root = host.attachShadow({mode:'closed'});
     const line = document.createElement('span');
     line.style.cssText = 'display:inline-block;vertical-align:top;max-width:100%;box-sizing:border-box;text-shadow:0 1px 2px black;overflow-wrap:anywhere;white-space:normal';
-    lines = [line, line.cloneNode()];
-    restyle();
+    stack=document.createElement('div');
+    stack.style.flex='none';
+    root.append(stack);
+    lines = Array.from({length:5},()=>line.cloneNode());
     for (const span of lines) {
       const row = document.createElement('div');
       row.style.lineHeight='0';
       row.append(span);
-      root.append(row);
+      stack.append(row);
     }
+    restyle();
     container = player();
     container.append(host);
     observer = new ResizeObserver(layout);
