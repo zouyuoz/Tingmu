@@ -52,6 +52,9 @@
         paintedSeqs=[];
         position=nextPosition;
         captions.setRolling(rolling,performance.now());
+        if (rolling) stack.prepend(fading);
+        else stack.before(fading);
+        fading.style.cssText = rolling ? '' : 'position:absolute;inset:0';
       }
       Object.assign(host.style,{
         left:position==='right'?'53%':rolling?'2%':'7%',
@@ -105,25 +108,27 @@
   function fadeRemoved(nextSeqs){
     const removed=paintedSeqs.filter(seq=>!nextSeqs.includes(seq));
     if(!removed.length)return;
-    const bounds=host.getBoundingClientRect();
+    const bounds=captions.rolling ? null : host.getBoundingClientRect();
     for(const seq of removed){
       const line=lines[paintedSeqs.indexOf(seq)];
       const box=line.getBoundingClientRect();
       if(!box.width || !box.height)continue;
       const copy=line.cloneNode(true);
-      Object.assign(copy.style,{
-        position:'absolute',left:(box.left-bounds.left)+'px',bottom:(bounds.bottom-box.bottom)+'px',
-        width:box.width+'px'
-      });
-      fading.append(copy);
-      const movement=captions.rolling && nextSeqs.at(-1)>paintedSeqs.at(-1)
-        && !matchMedia('(prefers-reduced-motion: reduce)').matches;
-      const animation=copy.animate([
-        {opacity:1,transform:'translateY(0)'},
-        {opacity:0,transform:movement?'translateY('+(-line.parentNode.offsetHeight)+'px)':'translateY(0)'}
-      ],{duration:1000});
+      let exitRow = copy;
+      if (captions.rolling) {
+        // Side captions expire oldest first. Keep each fading row in the stack's flow.
+        exitRow = line.parentNode.cloneNode(false);
+        exitRow.append(copy);
+      } else {
+        Object.assign(copy.style,{
+          position:'absolute',left:(box.left-bounds.left)+'px',bottom:(bounds.bottom-box.bottom)+'px',
+          width:box.width+'px'
+        });
+      }
+      fading.append(exitRow);
+      const animation=copy.animate([{opacity:1},{opacity:0}],{duration:1000,fill:'forwards'});
       animation.onfinish=()=>{
-        copy.remove();
+        exitRow.remove();
         if(fading && !fading.childElementCount && !captions.visible.length)host.style.display='none';
       };
       if(fading.childElementCount>10)fading.firstElementChild.remove();
@@ -145,7 +150,9 @@
     });
     const seq=rows.at(-1)?.seq;
     if(captions.rolling && seq!=null && seq!==paintedSeqs.at(-1) && !matchMedia('(prefers-reduced-motion: reduce)').matches){
-      const distance=lines[rows.length-1].parentNode.offsetHeight;
+      // Keep the current stack offset when another cue arrives during a scroll.
+      const offset=stack.getBoundingClientRect().bottom-host.getBoundingClientRect().bottom;
+      const distance=lines[rows.length-1].parentNode.getBoundingClientRect().height+offset;
       motion?.cancel();
       motion=stack.animate([{transform:'translateY('+distance+'px)'},{transform:'translateY(0)'}],
         {duration:210,easing:'ease-out'});

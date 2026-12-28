@@ -12,6 +12,10 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp,sync_playwri
  overlay.write_text(overlay.read_text(encoding='utf8').replace("attachShadow({mode:'closed'})","attachShadow({mode:'open'})").replace('  let trackSession;',"""
   let trackSession;
   document.addEventListener('simulate-silence',()=>{trackSession.track.enabled=false});
+  document.addEventListener('expire-caption',()=>{
+    captions.visible[0].expire=performance.now();
+    render();
+  });
   document.addEventListener('probe-track',()=>{
     document.body.dataset.track=trackSession?.track?.id||'';
     document.body.dataset.context=trackSession?.ctx?.state||'';
@@ -81,23 +85,57 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp,sync_playwri
  mode.select_option('right')
  p.wait_for_timeout(150)
  assert s.evaluate("chrome.storage.local.get('captionPosition')")['captionPosition']=='right'
- for i in range(1,7):
-  s.evaluate("seq=>current().then(x=>page(x.tab,'caption',{seq,epoch:0,text:'Caption '+seq,final:true}))",i)
+ def caption(seq):
+  s.evaluate("seq=>current().then(x=>page(x.tab,'caption',{seq,epoch:0,text:'Caption '+seq,final:true}))",seq)
+ for i in range(1,6):
+  caption(i)
  p.wait_for_timeout(300)
- visible=p.locator('.caption-stack span:visible')
+ visible=p.locator('.caption-stack > div:not(.caption-fades) > span:visible')
+ stack=p.locator('.caption-stack')
+ fading=p.locator('.caption-fades span')
+ before=[row.bounding_box()['y'] for row in visible.all()]
+ caption(6)
+ movement=stack.evaluate("""stack=>{
+   const [scroll]=stack.getAnimations();
+   const fading=stack.parentNode.querySelector('.caption-fades span');
+   const survivor=[...stack.querySelectorAll('span')].find(line=>line.textContent==='Caption 2');
+   scroll.pause();
+   scroll.currentTime=0;
+   const start=[fading.getBoundingClientRect().y,survivor.getBoundingClientRect().y];
+   scroll.finish();
+   const end=[fading.getBoundingClientRect().y,survivor.getBoundingClientRect().y];
+   return {start,end};
+ }""")
+ assert all(abs(a-b)<1 for a,b in zip(movement['start'],before[:2]))
+ outgoing_shift,survivor_shift=[a-b for a,b in zip(movement['start'],movement['end'])]
+ assert outgoing_shift>0 and abs(outgoing_shift-survivor_shift)<1
  assert visible.all_text_contents()==['Caption '+str(i) for i in range(2,7)]
  rects=[x.bounding_box() for x in visible.all()]
  frame=p.locator('#movie_player').bounding_box()
  assert all(abs(r['x']+r['width']-frame['x']-frame['width']*.98)<1 for r in rects)
  assert all(a['y']+a['height']<b['y'] for a,b in zip(rects,rects[1:]))
- fading=p.locator('.caption-fades span')
- fade_duration=fading.first.evaluate("node=>node.getAnimations()[0].effect.getTiming().duration")
- assert fade_duration==1000
+ fade=fading.first.evaluate("""node=>{
+   const effect=node.getAnimations()[0].effect;
+   return {duration:effect.getTiming().duration,frames:effect.getKeyframes()};
+ }""")
+ assert fade['duration']==1000
+ assert [f['opacity'] for f in fade['frames']]==['1','0']
+ assert all('transform' not in f for f in fade['frames'])
  fading.first.wait_for(state='detached',timeout=1500)
  mode.select_option('left')
  p.wait_for_timeout(150)
+ stack.evaluate('stack=>Promise.all(stack.getAnimations().map(a=>a.finished))')
  assert visible.count()==5
  assert all(abs(r.bounding_box()['x']-frame['x']-frame['width']*.02)<1 for r in visible.all())
+ before=[row.bounding_box()['y'] for row in visible.all()]
+ p.evaluate("document.dispatchEvent(new Event('expire-caption'))")
+ assert fading.first.inner_text()=='Caption 2'
+ assert visible.all_text_contents()==['Caption '+str(i) for i in range(3,7)]
+ assert abs(fading.first.bounding_box()['y']-before[0])<1
+ assert all(abs(row.bounding_box()['y']-y)<1 for row,y in zip(visible.all(),before[1:]))
+ assert stack.evaluate('stack=>stack.getAnimations().length')==0
+ fading.first.wait_for(state='detached',timeout=1500)
+ assert all(abs(row.bounding_box()['y']-y)<1 for row,y in zip(visible.all(),before[1:]))
  mode.select_option('center')
  p.wait_for_timeout(150)
  assert visible.count()==2
