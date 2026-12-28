@@ -52,7 +52,7 @@ class CaptionWindow {
     const paint = item => {
       const msg = item.next;
       if (!msg) return;
-      if (item.shown && !item.final && now < item.changed + 950) {
+      if (!this.rolling && item.shown && !item.final && now < item.changed + 950) {
         wake = Math.min(wake, item.changed + 950);
         return;
       }

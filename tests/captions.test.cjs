@@ -38,6 +38,24 @@ test('only the newest draft is shown and final bypasses throttle', () => {
   w.tick(4300);
   assert.deepEqual(rows(w),[]);
 });
+test('side captions show queued and incoming drafts immediately', () => {
+  const w = new CaptionWindow();
+  send(w,0,1,false,'a');
+  send(w,100,1,false,'ab');
+  assert.deepEqual(rows(w),['a']);
+  w.setRolling(true,200);
+  assert.deepEqual(rows(w),['ab']);
+  send(w,250,1,false,'abc');
+  assert.deepEqual(rows(w),['abc']);
+  send(w,300,1,false,'abcd');
+  assert.deepEqual(rows(w),['abcd']);
+  w.setRolling(false,350);
+  send(w,400,1,false,'abcde');
+  assert.deepEqual(rows(w),['abcd']);
+  assert.equal(w.tick(1249),1250);
+  w.tick(1250);
+  assert.deepEqual(rows(w),['abcde']);
+});
 test('long finals have extra reading time and seeking clears queues', () => {
   const w = new CaptionWindow();
   send(w,0,1,true,'字'.repeat(34));
