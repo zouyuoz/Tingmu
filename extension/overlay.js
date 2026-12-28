@@ -29,7 +29,8 @@
   const key = () => new URL(location.href).searchParams.get('v') || location.pathname;
   const captions = new CaptionWindow();
   const palette = ['#9fe2ff','#ffe496','#a4f5ba','#e4b9ff','#ffb8b1','#91faed','#ffc28a','#c7ceff'];
-  let stack, lastSeq, motion;
+  let stack, fading, position, motion;
+  let paintedSeqs=[];
   let attached, id, host, lines = [], timeout, observer;
   let container, controlsObserver, controls;
   let timer, epoch, delayed;
@@ -43,15 +44,19 @@
       if (!appearance.speakerColors) line.style.color = '#fff';
     }
     if(host && stack){
-      const rolling=appearance.rightScroll;
-      if(rolling!==captions.rolling){
+      const nextPosition=captionAppearance.position(appearance);
+      const rolling=nextPosition!=='center';
+      if(nextPosition!==position){
         motion?.cancel();
-        lastSeq=null;
+        fading.replaceChildren();
+        paintedSeqs=[];
+        position=nextPosition;
         captions.setRolling(rolling,performance.now());
       }
       Object.assign(host.style,{
-        left:rolling?'53%':'7%',right:rolling?'2%':'7%',textAlign:rolling?'right':'center',
-        overflow:rolling?'hidden':'visible',flexDirection:'column',justifyContent:'flex-end'
+        left:position==='right'?'53%':rolling?'2%':'7%',
+        right:position==='left'?'53%':rolling?'2%':'7%',
+        textAlign:position,overflow:rolling?'hidden':'visible'
       });
       for(const line of lines)line.parentNode.style.paddingTop=rolling?'.35em':'0';
       render();
@@ -81,7 +86,8 @@
       lift = Math.max(0, Math.min(frame.height * .45, frame.bottom - top));
     }
     host.style.bottom = Math.round(gap + lift) + 'px';
-    host.style.maxHeight=appearance.rightScroll?Math.floor(frame.height*.82-gap-lift)+'px':'';
+    // Give the side columns a fixed clipping area so exiting rows have room to fade.
+    host.style.height=captions.rolling?Math.max(0,Math.floor(frame.height*.82-gap-lift))+'px':'';
   }
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== 'local' || !Object.keys(appearance).some(k => changes[k])) return;
@@ -96,12 +102,41 @@
   }).catch(error => {
     if (connected()) console.warn('聽幕無法讀取字幕設定', error.message);
   });
+  function fadeRemoved(nextSeqs){
+    const removed=paintedSeqs.filter(seq=>!nextSeqs.includes(seq));
+    if(!removed.length)return;
+    const bounds=host.getBoundingClientRect();
+    for(const seq of removed){
+      const line=lines[paintedSeqs.indexOf(seq)];
+      const box=line.getBoundingClientRect();
+      if(!box.width || !box.height)continue;
+      const copy=line.cloneNode(true);
+      Object.assign(copy.style,{
+        position:'absolute',left:(box.left-bounds.left)+'px',bottom:(bounds.bottom-box.bottom)+'px',
+        width:box.width+'px'
+      });
+      fading.append(copy);
+      const movement=captions.rolling && nextSeqs.at(-1)>paintedSeqs.at(-1)
+        && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const animation=copy.animate([
+        {opacity:1,transform:'translateY(0)'},
+        {opacity:0,transform:movement?'translateY('+(-line.parentNode.offsetHeight)+'px)':'translateY(0)'}
+      ],{duration:1000});
+      animation.onfinish=()=>{
+        copy.remove();
+        if(fading && !fading.childElementCount && !captions.visible.length)host.style.display='none';
+      };
+      if(fading.childElementCount>10)fading.firstElementChild.remove();
+    }
+  }
   function render() {
     clearTimeout(timeout);
     const now = performance.now();
     const next = captions.tick(now);
     const rows = captions.visible;
-    host.style.display = rows.length ? (captions.rolling?'flex':'block') : 'none';
+    const seqs=rows.map(item=>item.seq);
+    fadeRemoved(seqs);
+    host.style.display = rows.length || fading.childElementCount ? (captions.rolling?'flex':'block') : 'none';
     lines.forEach((line, i) => {
       const msg = rows[i]?.shown;
       line.parentNode.hidden = !msg;
@@ -109,20 +144,21 @@
       line.style.color = (appearance.speakerColors && palette[rows[i]?.speaker]) || '#fff';
     });
     const seq=rows.at(-1)?.seq;
-    if(captions.rolling && seq!=null && seq!==lastSeq && !matchMedia('(prefers-reduced-motion: reduce)').matches){
+    if(captions.rolling && seq!=null && seq!==paintedSeqs.at(-1) && !matchMedia('(prefers-reduced-motion: reduce)').matches){
       const distance=lines[rows.length-1].parentNode.offsetHeight;
       motion?.cancel();
       motion=stack.animate([{transform:'translateY('+distance+'px)'},{transform:'translateY(0)'}],
         {duration:210,easing:'ease-out'});
     }
-    lastSeq=seq;
+    paintedSeqs=seqs;
     if (Number.isFinite(next)) timeout = setTimeout(render, Math.max(1, next - now));
   }
   function clear() {
     clearTimeout(timeout);
     captions.reset();
     motion?.cancel();
-    lastSeq=null;
+    fading?.replaceChildren();
+    paintedSeqs=[];
     if (host) host.style.display = 'none';
     for (const line of lines) line.textContent = '';
   }
@@ -302,7 +338,8 @@
     container?.removeEventListener('pointerleave', layout);
     container = controls = null;
     host?.remove();
-    host = stack = motion = null;
+    host = stack = fading = motion = null;
+    position = null;
     lines = [];
     document.removeEventListener('yt-navigate-finish', check);
     window.removeEventListener('pagehide', leave);
@@ -321,8 +358,15 @@
     const root = host.attachShadow({mode:'closed'});
     const line = document.createElement('span');
     line.style.cssText = 'display:inline-block;vertical-align:top;max-width:100%;box-sizing:border-box;text-shadow:0 1px 2px black;overflow-wrap:anywhere;white-space:normal';
+    Object.assign(host.style,{flexDirection:'column',justifyContent:'flex-end'});
+    fading=document.createElement('div');
+    fading.className='caption-fades';
+    fading.setAttribute('aria-hidden','true');
+    fading.style.cssText='position:absolute;inset:0';
+    root.append(fading);
     stack=document.createElement('div');
-    stack.style.flex='none';
+    stack.className='caption-stack';
+    stack.style.cssText='position:relative;flex:none';
     root.append(stack);
     lines = Array.from({length:5},()=>line.cloneNode());
     for (const span of lines) {

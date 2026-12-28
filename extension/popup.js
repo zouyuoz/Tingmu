@@ -138,8 +138,8 @@ async function init() {
   $('fontWeight').value = captionAppearance.weight(local);
   $('enginePref').value=local.enginePref;
   $('enginePref').onchange=()=>chrome.storage.local.set({enginePref:$('enginePref').value});
-  $('rightScroll').checked = local.rightScroll;
-  $('rightScroll').onchange = () => chrome.storage.local.set({rightScroll:$('rightScroll').checked});
+  $('captionPosition').value = captionAppearance.position(local);
+  $('captionPosition').onchange = () => chrome.storage.local.set({captionPosition:$('captionPosition').value});
   $('speakerColors').checked = local.speakerColors;
   $('speakerColors').onchange = () => chrome.storage.local.set({speakerColors:$('speakerColors').checked});
   $('members').value = local.members;
@@ -180,7 +180,11 @@ async function init() {
   $('keyState').textContent = configured ? '已儲存' : '尚未設定';
   chrome.storage.onChanged.addListener((changes, area) => {
     if(area==='local' && changes.enginePref)$('enginePref').value=changes.enginePref.newValue||'auto';
-    if(area==='local' && changes.rightScroll)$('rightScroll').checked=!!changes.rightScroll.newValue;
+    if(area==='local' && (changes.captionPosition || changes.rightScroll)){
+      for(const key of ['captionPosition','rightScroll'])
+        if(changes[key])local[key]=changes[key].newValue;
+      $('captionPosition').value=captionAppearance.position(local);
+    }
     if(area==='local' && changes.speakerColors){
       $('speakerColors').checked=!!changes.speakerColors.newValue;
       showSpeaker();

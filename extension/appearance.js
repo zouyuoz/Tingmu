@@ -1,5 +1,9 @@
 const captionAppearance = {
-  defaults: {backgroundAlpha:75, fontWeight:null, bold:true, fontScale:100, speakerColors:false, rightScroll:false},
+  defaults: {backgroundAlpha:75, fontWeight:null, bold:true, fontScale:100, speakerColors:false, captionPosition:null, rightScroll:false},
+  position({captionPosition,rightScroll}) {
+    if (['left','center','right'].includes(captionPosition)) return captionPosition;
+    return rightScroll ? 'right' : 'center';
+  },
   weight({fontWeight,bold}) {
     if (!Number.isFinite(fontWeight)) return bold === false ? 400 : 700;
     return Math.max(300,Math.min(900,Math.round(fontWeight/100)*100));

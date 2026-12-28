@@ -76,26 +76,34 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp,sync_playwri
   assert s.evaluate("chrome.runtime.sendMessage({probe:true})")>before
   assert s.evaluate('current()')['sid']==sid
  sid=s.evaluate('current()')['sid']
- mode=p.locator('#rightScroll')
- assert not mode.is_checked()
- mode.check(timeout=2500)
+ mode=p.locator('#captionPosition')
+ assert mode.input_value()=='center'
+ mode.select_option('right')
  p.wait_for_timeout(150)
- assert s.evaluate("chrome.storage.local.get('rightScroll')")['rightScroll']
+ assert s.evaluate("chrome.storage.local.get('captionPosition')")['captionPosition']=='right'
  for i in range(1,7):
   s.evaluate("seq=>current().then(x=>page(x.tab,'caption',{seq,epoch:0,text:'Caption '+seq,final:true}))",i)
  p.wait_for_timeout(300)
- visible=p.get_by_text(re.compile(r'^Caption [0-9]$'))
+ visible=p.locator('.caption-stack span:visible')
  assert visible.all_text_contents()==['Caption '+str(i) for i in range(2,7)]
  rects=[x.bounding_box() for x in visible.all()]
  frame=p.locator('#movie_player').bounding_box()
  assert all(abs(r['x']+r['width']-frame['x']-frame['width']*.98)<1 for r in rects)
  assert all(a['y']+a['height']<b['y'] for a,b in zip(rects,rects[1:]))
- mode.uncheck()
+ fading=p.locator('.caption-fades span')
+ fade_duration=fading.first.evaluate("node=>node.getAnimations()[0].effect.getTiming().duration")
+ assert fade_duration==1000
+ fading.first.wait_for(state='detached',timeout=1500)
+ mode.select_option('left')
+ p.wait_for_timeout(150)
+ assert visible.count()==5
+ assert all(abs(r.bounding_box()['x']-frame['x']-frame['width']*.02)<1 for r in visible.all())
+ mode.select_option('center')
  p.wait_for_timeout(150)
  assert visible.count()==2
  r=visible.last.bounding_box()
  assert abs(r['x']+r['width']/2-frame['x']-frame['width']/2)<1
- print('Right scrolling, five aligned captions and live return to centered mode passed')
+ print('Left/right stacks, one-second fade and live return to centered mode passed')
  details=p.locator('#audioDetails summary')
  details.click(timeout=3000)
  report=p.locator('#audioReport')
@@ -121,7 +129,7 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp,sync_playwri
  print('Consecutive ads closed capture and Gemini, rebuilt once in a fresh AudioContext')
  old=track()
  p.evaluate("document.dispatchEvent(new Event('simulate-silence'))")
- report.filter(has_text='聽幕未收到有效音訊').wait_for(timeout=4600)
+ report.filter(has_text=re.compile(r'聽幕收到 \d+ 包 · 全零[\s\S]*聽幕未收到有效音訊')).wait_for(timeout=5200)
  with p.expect_download(timeout=3500) as dl:
   p.locator('#saveAudioLog').click(timeout=2500)
  raw=dl.value.path().read_text()

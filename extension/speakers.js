@@ -1,5 +1,8 @@
 // Audio clock in milliseconds, based on the original 16 kHz capture.
 // Live Translate has no word times, so anchor each cue to its first text arrival.
+const maxForwardSlewMs=24; // A heavily throttled capture can deliver only 640 ms of PCM per second.
+const maxStepSlewMs=15*maxForwardSlewMs+1;
+
 class SpeakerTimeline {
   constructor() {
     this.frames = [];
@@ -13,8 +16,8 @@ class SpeakerTimeline {
     // Spread positive clock correction across this block instead of
     // inserting a false pause between adjacent 480 ms inference steps.
     const gap=last ? at-last.at-10 : 0;
-    const stretch=gap>0 && gap<=91 ? gap : 0;
-    if (gap>91) {
+    const stretch=gap>0 && gap<=maxStepSlewMs ? gap : 0;
+    if (gap>maxStepSlewMs) {
       this.on.fill(0);
       this.streak.fill(0);
       this.smooth.fill(0);
@@ -74,9 +77,13 @@ class SpeakerTimeline {
       for (let j=i-1;j>=0 && !rows[j].mask && quiet<18;j--) quiet++;
       if (i && quiet<18 && Math.abs(at-center)>280) continue;
       let stable=0;
-      for (let j=i;j<rows.length && j<i+16 && rows[j].at-at<160;j++)
-        if (rows[j].mask===mask) stable++;
-      if (stable<12) continue;
+      for(let j=i;j<rows.length && rows[j].at<at+160;j++){
+        if(rows[j].mask!==mask)continue;
+        const next=rows[j+1]?.at ?? rows[j].at+10;
+        const frameDuration=next-rows[j].at;
+        stable+=frameDuration>30 ? 10 : Math.min(frameDuration,at+160-rows[j].at);
+      }
+      if(stable<120)continue;
       const d=Math.abs(at-center);
       if (anchor && anchor.mask!==mask && Math.abs(distance-d)<150) ambiguous=true;
       if (d<distance) {anchor=rows[i];distance=d}
@@ -213,10 +220,9 @@ class LocalSpeakers {
       // After the first step the buffer includes 256 samples of left FFT context.
       const end=this.at+(this.used+pcm.length-(this.first?0:256))/16;
       this.clockErrorMs=now-end;
-      // Tab capture may deliver only ~900 ms of PCM per second. Allow
-      // up to 90 ms forward correction per 15 packets. Keep backward
-      // correction below one 10 ms frame to preserve timestamp order.
-      this.at+=Math.max(-.6,Math.min(6,this.clockErrorMs*.04));
+      // Slew forward fast enough for sustained sparse delivery, and
+      // limit backward correction to 9 ms per step to keep frame order.
+      this.at+=Math.max(-.6,Math.min(maxForwardSlewMs,this.clockErrorMs*.04));
     }
     // Keep a short rolling pre-roll during initialization. Once streaming,
     // skip obsolete steps under pressure rather than resetting AOSC.

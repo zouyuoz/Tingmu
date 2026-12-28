@@ -57,7 +57,9 @@
     <label>即時翻譯<input id="power" role="switch" type="checkbox"></label>
     <p role="status"></p>
     <div id="ranges"></div>
-    <label>右側滾動<input id="rightScroll" type="checkbox" role="switch"></label>
+    <label>字幕位置<select id="captionPosition">
+      <option value="left">左側</option><option value="center">中央</option><option value="right">右側</option>
+    </select></label>
     <label>語者辨識 <small>Beta</small><small id="speakerStatus"></small><input id="speakerColors" type="checkbox" role="switch"></label>
     <label class="engine">辨識引擎<small id="backend"></small><select id="enginePref" aria-label="辨識引擎">
       <option value="auto">自動（優先 NPU）</option>
@@ -113,7 +115,7 @@
       el.nextElementSibling.value=label;
       el.setAttribute('aria-valuetext',label);
     }
-    $('rightScroll').checked=values.rightScroll;
+    $('captionPosition').value=captionAppearance.position(values);
     $('speakerColors').checked=values.speakerColors;
     showSpeaker();
     for(const id of ['enginePref','targetLanguage','members','terms'])if(root.activeElement!==$(id))$(id).value=values[id];
@@ -136,7 +138,7 @@
   }
   const optionIcons={
     fontScale:'format_size', backgroundAlpha:'texture', fontWeight:'format_bold',
-    delaySeconds:'slow_motion_video', rightScroll:'right_scroll', speakerColors:'interpreter_mode', targetLanguage:'translate'
+    delaySeconds:'slow_motion_video', captionPosition:'caption_position', speakerColors:'interpreter_mode', targetLanguage:'translate'
   };
   for(const [id,name] of Object.entries(optionIcons)){
     const image=document.createElement('img');
@@ -151,7 +153,7 @@
     $('targetLanguage').append(group);
   }
   for(const id of ['enginePref','members','terms','targetLanguage'])$(id).oninput=()=>save(id,$(id).value);
-  $('rightScroll').onchange=()=>save('rightScroll',$('rightScroll').checked);
+  $('captionPosition').onchange=()=>save('captionPosition',$('captionPosition').value);
   $('speakerColors').onchange=()=>save('speakerColors',$('speakerColors').checked);
   $('power').onchange=async e=>{
     if(!e.isTrusted || $('power').ariaDisabled==='true')return;

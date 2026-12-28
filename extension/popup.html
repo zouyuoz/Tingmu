@@ -35,9 +35,9 @@
     <output id="delaySecondsValue" for="delaySeconds">0 秒</output>
     <input id="delaySeconds" type="range" min="0" max="10" step="1" value="0">
   </div>
-  <label class="row" for="rightScroll">
-    <span>右側滾動</span><input id="rightScroll" type="checkbox" role="switch">
-  </label>
+  <label class="position" for="captionPosition">字幕位置<select id="captionPosition">
+    <option value="left">左側</option><option value="center">中央</option><option value="right">右側</option>
+  </select></label>
   <label class="row" for="speakerColors">
     <span>語者辨識 <span class="beta">Beta</span>　<span id="speakerStatus"></span></span>
     <input id="speakerColors" type="checkbox" role="switch" aria-label="語者辨識 Beta，依語者分色">

@@ -103,6 +103,28 @@ test('tab capture at 896 ms PCM per second keeps continuous speech colored',()=>
   }
   assert.ok(Math.abs(s.clockErrorMs)<120);
 });
+test('speaker time stays aligned through sustained 640 ms of capture per second',()=>{
+  const {tick,LocalSpeakers}=fixture();
+  const speakers=new LocalSpeakers(()=>{}), worker=speakers.worker;
+  worker.onmessage({data:{type:'ready'}});
+  const pcm=new ArrayBuffer(1024);
+  const probs=Float32Array.from({length:384},(_,i)=>+(i%8===3));
+  let last=-Infinity;
+  for(let packet=1;packet<=20*150;packet++){
+    const now=packet*50;
+    tick(now);
+    speakers.feed(pcm,now);
+    if(!speakers.busy)continue;
+    const {at,run}=worker.m;
+    worker.onmessage({data:{type:'scores',run,at,probs}});
+    for(const frame of speakers.timeline.frames.slice(-48)){
+      assert.ok(frame.at>last && (last===-Infinity || frame.at-last<25));
+      last=frame.at;
+    }
+    if(now>3500)assert.equal(speakers.cue(packet),3);
+  }
+  assert.ok(speakers.clockErrorMs<500);
+});
 test('speaker time follows a slower live stream without breaking 10 ms frame order',()=>{
   const {tick,LocalSpeakers}=fixture();
   const s=new LocalSpeakers(()=>{}),w=s.worker;
