@@ -52,7 +52,7 @@
     @media(prefers-reduced-motion:reduce){#captionPosition::before{transition:none}}
     #captionPosition label{position:relative;display:grid;place-items:center;flex:1;min-width:0;min-height:30px;padding:0;border-radius:999px;cursor:pointer}
     #captionPosition input{appearance:none;position:absolute;inset:0;width:100%;height:100%;margin:0;border-radius:inherit}
-    #captionPosition svg,#captionPosition img{width:18px;height:18px;fill:currentColor;pointer-events:none}
+    #captionPosition img{width:18px;height:18px;pointer-events:none}
     .engine{gap:6px}
     #backend{font-size:12px}
     option,optgroup{background:#282828}
@@ -70,11 +70,11 @@
     <div id="ranges"></div>
     <div class="position-row"><span id="positionLabel">字幕位置</span><div id="captionPosition" role="radiogroup" aria-labelledby="positionLabel">
       <label title="靠左"><input type="radio" name="captionPosition" value="left" aria-label="靠左">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3,21V19H21v2H3Zm0-4V15H15v2H3Zm0-4V11H21v2H3ZM3,9V7H15V9H3ZM3,5V3H21V5H3Z"/></svg></label>
+        <img src="${chrome.runtime.getURL('player-icons/caption_left.svg')}" alt=""></label>
       <label title="置中"><input type="radio" name="captionPosition" value="center" aria-label="置中">
         <img src="${chrome.runtime.getURL('player-icons/caption_center.svg')}" alt=""></label>
       <label title="靠右"><input type="radio" name="captionPosition" value="right" aria-label="靠右">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3,5V3H21V5H3ZM9,9V7H21V9H9ZM3,13V11H21v2H3Zm6,4V15H21v2H9ZM3,21V19H21v2H3Z"/></svg></label>
+        <img src="${chrome.runtime.getURL('player-icons/caption_right.svg')}" alt=""></label>
     </div></div>
     <label>語者辨識 <small>Beta</small><small id="speakerStatus"></small><input id="speakerColors" type="checkbox" role="switch"></label>
     <label class="engine">辨識引擎<small id="backend"></small><select id="enginePref" aria-label="辨識引擎">
