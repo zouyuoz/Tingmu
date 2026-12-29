@@ -157,6 +157,7 @@ class App:
     def clicked(self, e):
         item = self.list.identify_row(e.y)
         if item:
+            self.list.focus_set()
             self.select(int(item))
 
     def select(self, i, play=True):
@@ -256,7 +257,9 @@ class App:
             self.status.set("已復原並儲存")
 
     def key(self, e):
-        if e.state & 0xC or e.keycode in self.keys:
+        # Windows Tk uses Mod1 (0x08) for Num Lock and 0x20000 for Alt.
+        ctrl_or_alt = 0x0004 | 0x20000
+        if e.state & ctrl_or_alt or e.keycode in self.keys:
             return
         self.keys.add(e.keycode)
         k = e.keysym.lower().removeprefix("kp_")
