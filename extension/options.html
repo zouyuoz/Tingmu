@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>聽幕 · 連線設定</title>
-<link rel="stylesheet" href="options.css">
+<link rel="stylesheet" href="guide.css"><link rel="stylesheet" href="options.css">
 <main>
   <header>
     <svg width="35" height="35" viewBox="0 0 32 32" aria-hidden="true">
@@ -12,7 +12,7 @@
     </svg>聽幕
     <span id="badge">尚未設定</span>
   </header>
-  <h1>連接 Gemini 4 Live Translate</h1>
+  <h1>設定 Gemini 即時翻譯</h1>
   <p>啟動字幕後，聽幕會直接將目前 YouTube 分頁的音訊和自訂詞庫傳給 Google，保留原音並顯示所選語言的字幕。</p>
   <form>
     <div class="row">
@@ -27,6 +27,22 @@
       <button type="button" id="remove" hidden>移除本機金鑰</button>
     </div>
   </form>
+  <details id="help">
+    <summary>第一次使用？圖解取得 API 金鑰</summary>
+    <p>金鑰是 Google 用來辨識專案、計算用量的一串文字。請像密碼一樣保管，勿分享或截圖。以下為操作示意。</p>
+    <ol class="steps">
+      <li><section><h2>登入 Google AI Studio</h2>
+      <p>用自己的 Google 帳號開啟<a href="https://aistudio.google.com/api-keys" target="_blank" rel="noopener noreferrer">金鑰清單 ↗</a>。首次使用請閱讀並確認條款。若已有可用金鑰，直接看第 3 步。</p></section>
+      <div class="demo" aria-hidden="true"><div>Google AI Studio</div><div>API keys <strong>＋ Create API key</strong></div></div></li>
+      <li><section><h2>沒有金鑰時，建立一把</h2>
+      <p>按「Create API key」，輸入好記的名稱，選自己的專案並確認建立。專案用來管理用量與費用。若清單空白，可選建立新專案，或到 Projects → Import projects 匯入已有的專案。</p></section>
+      <div class="demo" aria-hidden="true"><div>Create API key</div><div>名稱 <b>聽幕</b></div><div class="pick">我的專案　⌄</div><div>　<strong>Create key</strong></div></div></li>
+      <li><section><h2>複製金鑰，回到這一頁</h2>
+      <p>在金鑰那一列按複製圖示，或點開金鑰再按 Copy。點<a href="#key">金鑰輸入框</a>，按 Ctrl + V（Mac 用 ⌘ + V），再按「驗證並儲存」。看到「已設定」就完成了。</p></section>
+      <div class="demo" aria-hidden="true"><div>API keys</div><div>聽幕　•••••••• <strong>⧉ Copy</strong></div></div></li>
+    </ol>
+    <p>驗證失敗時，請重新複製完整金鑰，並確認專案可使用翻譯模型、仍有配額。<a href="https://ai.google.dev/gemini-api/docs/api-key?hl=zh-tw" target="_blank" rel="noreferrer">Google 官方說明 ↗</a></p>
+  </details>
   <footer>使用量與費用依 Google 專案方案而定。<a href="https://aistudio.google.com/docs/pricing#gemini-4-live-translate" target="_blank" rel="noopener noreferrer">查看定價</a></footer>
 </main>
 <script src="key-store.js"></script>

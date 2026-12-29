@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="zh-Hant">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>聽幕｜Chrome 安裝圖解</title>
+<link rel="stylesheet" href="extension/guide.css">
+<main class="guide">
+<header><b>聽幕　/　第一次使用</b>
+<h1>把聽幕裝進 Chrome</h1>
+<p>準備一台電腦和桌面版 Chrome 116 以上。手機和平板無法用這個方式安裝。免裝 Python，也不用註冊 GitHub。</p>
+<p>下方藍色標記是操作示意，請在自己的電腦上跟著做。</p></header>
+<ol class="steps">
+<li><section><h2>解壓縮，放到固定位置</h2>
+<p>下載分享者提供的聽幕完整 ZIP 壓縮檔。Windows 請按右鍵選「解壓縮全部」，Mac 請連按兩下。把解開的資料夾移到「文件」，安裝後請勿移動或刪除。</p></section>
+<div class="demo" aria-hidden="true"><div>下載　›　Tingmu.zip</div><div class="pick">解壓縮全部…</div><div><span class="folder">文件　›　Tingmu</span></div></div></li>
+<li><section><h2>開啟開發人員模式</h2>
+<p>複製 <code>chrome://extensions/</code>，貼到 Chrome 最上方的網址列，按 Enter。打開右上角的「開發人員模式」，就會出現載入按鈕。</p></section>
+<div class="demo" aria-hidden="true"><div>←　⟳　 chrome://extensions/</div><div>擴充功能 <b>開發人員模式</b><i></i></div><div><strong>載入未封裝項目</strong></div></div></li>
+<li><section><h2>選取 extension 資料夾</h2>
+<p>按「載入未封裝項目」，找到剛解開的 <b>extension</b> 資料夾，選它並確認。裡面應有 manifest.json，選取視窗可能只顯示資料夾。看到「聽幕」卡片就裝好了。</p></section>
+<div class="demo" aria-hidden="true"><div>文件　›　Tingmu</div><div class="pick"><b class="folder">extension</b>✓</div><div>　<strong>選取資料夾</strong></div></div></li>
+<li><section><h2>釘選聽幕，開始設定</h2>
+<p>按 Chrome 右上角的拼圖圖示，點聽幕旁的圖釘。再按工具列上的聽幕圖示，選「開始設定」。新頁面會教你取得 Google 金鑰。</p></section>
+<div class="demo" aria-hidden="true"><div>🧩　擴充功能</div><div class="pick">聽幕 • YouTube 即時翻譯字幕 <span>📌</span></div><div>聽幕小卡<strong>開始設定</strong></div></div></li>
+</ol>
+<h2>試播一段對話</h2>
+<p>金鑰驗證成功後，重新整理 <a href="https://www.youtube.com/" target="_blank" rel="noreferrer">YouTube</a>，播放有人說話的影片。點播放器字幕鍵旁的星芒，選目標語言並打開「即時翻譯」。看完記得關閉，音訊和詞庫會在翻譯時傳給 Google，使用可能產生費用。</p>
+<p>先用<b>延遲 0 秒、語者辨識關閉</b>，減少電腦負擔。播放順暢後，想依說話者分色再開啟辨識。若畫面卡頓，恢復上述設定並重新啟動字幕。</p>
+<details><summary>找不到資料夾、無法載入或不能分色？</summary>
+<p>請先完整解壓縮，再用檔案總管或 Finder 找到含 manifest.json 的 extension。若公司或學校限制安裝，請洽管理員。</p>
+<p>若 extension/diar 裡的 nemotron.onnx 只有幾百個位元組，請向分享者索取含模型的完整安裝包（模型約 398 MB）。</p></details>
+</main></html>

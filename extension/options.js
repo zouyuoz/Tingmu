@@ -46,5 +46,6 @@ $('remove').onclick = async () => {
 };
 keyStore.exists().then(saved => {
   display(saved);
+  $('help').open = !saved;
   busy(false);
 }).catch(() => feedback(storageError, true));

@@ -1,0 +1,23 @@
+*{box-sizing:border-box}
+body{margin:0;background:#f5f8f5;color:#17372f;font:16px/1.7 "Microsoft JhengHei",system-ui,sans-serif;overflow-wrap:anywhere}
+.guide{max-width:940px;margin:auto;padding:clamp(16px,4vw,44px)}
+.guide header{background:#104f43;color:white;padding:clamp(20px,4vw,36px);border-radius:22px}
+.guide header b{color:#bcf4d6;letter-spacing:.1em}
+.guide h1{font-size:clamp(24px,4vw,34px);margin:12px 0}
+.guide p{margin:6px 0}
+.steps{list-style:none;counter-reset:step;padding:0;margin:0}
+.steps li{counter-increment:step;display:grid;grid-template-columns:1fr 44%;gap:24px;align-items:center;padding:24px 0;border-bottom:1px solid #d6e3dc}
+.steps h2{font-size:1.15em;margin:0 0 8px}
+.steps h2:before{content:counter(step);display:inline-grid;place-items:center;width:1.8em;height:1.8em;border-radius:50%;background:#d4f3df;color:#105546;margin-right:10px;font:700 16px system-ui}
+.demo{font:14px/1.55 "Microsoft JhengHei",system-ui,sans-serif;color:#253248;background:white;border:1px solid #ced8dd;border-radius:13px;overflow:hidden;box-shadow:0 4px 10px #14382608;user-select:none}
+.demo div{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:12px 14px;flex-wrap:wrap}
+.demo div:first-child{background:#eaf0f8;font-weight:600}
+.demo strong{background:#155bc5;color:white;padding:5px 12px;border-radius:18px;font-weight:600}
+.demo .pick{margin:10px;background:#e7f1ff;outline:2px solid #2269cf;border-radius:6px;padding:7px 12px}
+.demo i{background:#1967d2;width:36px;border-radius:20px;padding:3px}
+.demo i:after{content:"";display:block;margin-left:auto;background:white;width:15px;height:15px;border-radius:50%}
+.demo .folder:before{content:"";display:inline-block;width:19px;height:13px;background:#ffce55;border-radius:2px;box-shadow:-2px -4px 0 -1px #eaa72c;margin-right:9px}
+.guide a,.guide summary{color:#126751;font-weight:700;cursor:pointer}
+.guide details{margin:20px 0}
+.guide code{user-select:all;background:#e0ede7;padding:2px 5px;border-radius:4px}
+@media(max-width:700px){.steps li{grid-template-columns:100%;gap:12px}}
