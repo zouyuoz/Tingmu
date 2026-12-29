@@ -33,6 +33,7 @@
   let paintedSeqs=[];
   let attached, id, host, lines = [], timeout, observer;
   let container, controlsObserver, controls;
+  let nativeCaptions, nativeCaptionObserver;
   let timer, epoch, delayed;
   const appearance = {...captionAppearance.defaults};
   function restyle() {
@@ -61,7 +62,7 @@
         right:position==='left'?'53%':rolling?'2%':'7%',
         textAlign:position,overflow:rolling?'hidden':'visible'
       });
-      for(const line of lines)line.parentNode.style.paddingTop=rolling?'.35em':'0';
+      for(const line of lines)line.style.lineHeight=rolling?'1.2':'normal';
       render();
     }
     layout();
@@ -80,7 +81,7 @@
     // Follow the player's own autohide state even if the pointer stays still.
     const showing = !container.classList.contains('ytp-autohide') &&
       (bar ? bar.offsetHeight > 0 : container.matches(':hover'));
-    const gap = Math.max(6, Math.round(frame.height * 0.015));
+    const gap = Math.max(6, frame.height * 0.02);
     let lift = 0;
     if (showing) {
       const progress = container.querySelector('.ytp-progress-bar-container');
@@ -88,9 +89,29 @@
         progress?.offsetHeight ? progress.getBoundingClientRect().top : frame.bottom);
       lift = Math.max(0, Math.min(frame.height * .45, frame.bottom - top));
     }
-    host.style.bottom = Math.round(gap + lift) + 'px';
+    const native = container.querySelector('#ytp-caption-window-container,.ytp-caption-window-container');
+    if(native !== nativeCaptions){
+      nativeCaptionObserver.disconnect();
+      nativeCaptions = native;
+      if(native)nativeCaptionObserver.observe(native,{
+        subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['class','style','hidden']
+      });
+    }
+    let nativeBottom;
+    for(const segment of native?.querySelectorAll('.ytp-caption-segment') || []){
+      const box = segment.getBoundingClientRect();
+      // Match bottom-positioned native cues, including their controls offset.
+      if(box.width && box.height && box.bottom > frame.top + frame.height / 2 &&
+          box.bottom <= frame.bottom && getComputedStyle(segment).visibility === 'visible'){
+        nativeBottom = Math.max(nativeBottom ?? box.bottom, box.bottom);
+      }
+    }
+    const bottom = nativeBottom === undefined ? gap + lift : frame.bottom - nativeBottom;
+    host.style.transition = nativeBottom === undefined && !matchMedia('(prefers-reduced-motion: reduce)').matches
+      ? 'bottom 160ms ease-out' : '';
+    host.style.bottom = bottom + 'px';
     // Give the side columns a fixed clipping area so exiting rows have room to fade.
-    host.style.height=captions.rolling?Math.max(0,Math.floor(frame.height*.82-gap-lift))+'px':'';
+    host.style.height=captions.rolling?Math.max(0,Math.floor(frame.height*.82-bottom))+'px':'';
   }
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== 'local' || !Object.keys(appearance).some(k => changes[k])) return;
@@ -341,6 +362,8 @@
     attached = null;
     observer?.disconnect();
     controlsObserver?.disconnect();
+    nativeCaptionObserver?.disconnect();
+    nativeCaptions = null;
     container?.removeEventListener('pointerenter', layout);
     container?.removeEventListener('pointerleave', layout);
     container = controls = null;
@@ -361,7 +384,6 @@
     window.addEventListener('pagehide', leave);
     host = document.createElement('div');
     host.style.cssText = 'position:absolute;left:7%;right:7%;bottom:1.5%;z-index:55;text-align:center;pointer-events:none;display:none';
-    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) host.style.transition = 'bottom 160ms ease-out';
     const root = host.attachShadow({mode:'closed'});
     const line = document.createElement('span');
     line.style.cssText = 'display:inline-block;vertical-align:top;max-width:100%;box-sizing:border-box;text-shadow:0 1px 2px black;overflow-wrap:anywhere;white-space:normal';
@@ -387,6 +409,7 @@
     container.append(host);
     observer = new ResizeObserver(layout);
     observer.observe(container);
+    nativeCaptionObserver = new MutationObserver(layout);
     controlsObserver = new MutationObserver(()=>{
       layout();
       if(trackSession && showingAd())pauseForAd(trackSession);

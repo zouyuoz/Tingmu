@@ -47,12 +47,19 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp,sync_playwri
  p.mouse.move(250,220)
  assert btn.count()==1
  assert btn.evaluate("b=>b.nextElementSibling.classList.contains('ytp-subtitles-button')")
- btn.click(timeout=4000)
+ btn.hover(timeout=4000)
+ assert btn.get_attribute('aria-expanded')=='true'
+ assert btn.get_attribute('aria-pressed')=='false'
+ p.locator('#power').hover()
+ p.wait_for_timeout(300)
+ assert btn.get_attribute('aria-expanded')=='true'
+ p.mouse.move(250,220)
+ p.locator('#power').wait_for(state='hidden')
  p.locator('#movie_player').screenshot(path=str(base/'.test-output/player-off.png'))
  # Start on a playing pre-roll. YouTube can keep the ad video first in
  # the DOM, paused and muted, while the next main video starts playing.
  p.evaluate("document.querySelector('#movie_player').classList.add('ad-showing')")
- p.keyboard.press('Space')
+ btn.click()
  p.wait_for_timeout(1300)
  assert s.evaluate('current()')['waitForMain']
  assert s.evaluate("chrome.runtime.sendMessage({probe:true})")==0, 'captured pre-roll audio'
@@ -80,9 +87,16 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp,sync_playwri
   assert s.evaluate("chrome.runtime.sendMessage({probe:true})")>before
   assert s.evaluate('current()')['sid']==sid
  sid=s.evaluate('current()')['sid']
- mode=p.locator('#captionPosition')
- assert mode.input_value()=='center'
- mode.select_option('right')
+ p.evaluate("""()=>{
+   const native=document.createElement('div');
+   native.id='ytp-caption-window-container';
+   native.innerHTML='<span class="ytp-caption-segment" style="position:absolute;left:12px;bottom:18px">Native captions</span>';
+   document.querySelector('#movie_player').append(native);
+ }""")
+ native=p.locator('.ytp-caption-segment')
+ mode=p.get_by_role('radiogroup',name='字幕位置')
+ assert mode.get_by_role('radio',name='置中').is_checked()
+ mode.get_by_role('radio',name='靠右').check()
  p.wait_for_timeout(150)
  assert s.evaluate("chrome.storage.local.get('captionPosition')")['captionPosition']=='right'
  def caption(seq):
@@ -113,7 +127,9 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp,sync_playwri
  rects=[x.bounding_box() for x in visible.all()]
  frame=p.locator('#movie_player').bounding_box()
  assert all(abs(r['x']+r['width']-frame['x']-frame['width']*.98)<1 for r in rects)
- assert all(a['y']+a['height']<b['y'] for a,b in zip(rects,rects[1:]))
+ def bottom(box):return box['y']+box['height']
+ assert all(abs(bottom(a)-b['y'])<1 for a,b in zip(rects,rects[1:]))
+ assert abs(bottom(rects[-1])-bottom(native.bounding_box()))<1
  fade=fading.first.evaluate("""node=>{
    const effect=node.getAnimations()[0].effect;
    return {duration:effect.getTiming().duration,frames:effect.getKeyframes()};
@@ -122,11 +138,15 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp,sync_playwri
  assert [f['opacity'] for f in fade['frames']]==['1','0']
  assert all('transform' not in f for f in fade['frames'])
  fading.first.wait_for(state='detached',timeout=1500)
- mode.select_option('left')
+ mode.get_by_role('radio',name='靠左').check()
  p.wait_for_timeout(150)
  stack.evaluate('stack=>Promise.all(stack.getAnimations().map(a=>a.finished))')
  assert visible.count()==5
  assert all(abs(r.bounding_box()['x']-frame['x']-frame['width']*.02)<1 for r in visible.all())
+ native.evaluate("el=>el.style.bottom='42px'")
+ rects=[row.bounding_box() for row in visible.all()]
+ assert all(abs(bottom(a)-b['y'])<1 for a,b in zip(rects,rects[1:]))
+ assert abs(bottom(rects[-1])-bottom(native.bounding_box()))<1
  before=[row.bounding_box()['y'] for row in visible.all()]
  p.evaluate("document.dispatchEvent(new Event('expire-caption'))")
  assert fading.first.inner_text()=='Caption 2'
@@ -136,12 +156,20 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp,sync_playwri
  assert stack.evaluate('stack=>stack.getAnimations().length')==0
  fading.first.wait_for(state='detached',timeout=1500)
  assert all(abs(row.bounding_box()['y']-y)<1 for row,y in zip(visible.all(),before[1:]))
- mode.select_option('center')
+ mode.get_by_role('radio',name='靠左').press('ArrowRight')
+ assert mode.get_by_role('radio',name='置中').is_checked()
  p.wait_for_timeout(150)
  assert visible.count()==2
  r=visible.last.bounding_box()
  assert abs(r['x']+r['width']/2-frame['x']-frame['width']/2)<1
- print('Left/right stacks, one-second fade and live return to centered mode passed')
+ assert abs(bottom(r)-bottom(native.bounding_box()))<1
+ native.evaluate('el=>el.parentNode.remove()')
+ p.wait_for_timeout(250)
+ assert abs(bottom(visible.last.bounding_box())-(bottom(frame)-frame['height']*.02-56))<1
+ p.locator('#movie_player').evaluate("el=>el.classList.add('ytp-autohide')")
+ p.wait_for_timeout(250)
+ assert abs(bottom(visible.last.bounding_box())-(bottom(frame)-frame['height']*.02))<1
+ print('Compact side rows, native bottom alignment, caption position radio group and fade passed')
  details=p.locator('#audioDetails summary')
  details.click(timeout=3000)
  report=p.locator('#audioReport')
@@ -205,21 +233,26 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp,sync_playwri
  p.evaluate("document.querySelector('#movie_player').classList.add('ad-showing')")
  p.wait_for_timeout(250)
  p.evaluate("document.querySelector('#movie_player').classList.remove('ad-showing')")
- p.keyboard.press('Space')
+ p.locator('#power').click()
  p.wait_for_timeout(850)
  assert not track()
  assert not s.evaluate("current()").get('active')
  assert btn.locator('img').get_attribute('src').endswith('Off.svg')
- p.keyboard.press('Tab')
- p.keyboard.press('ArrowRight')
+ p.locator('#fontScale').press('ArrowRight')
  p.wait_for_timeout(300)
  assert s.evaluate("chrome.storage.local.get('fontScale')")['fontScale']==150
  p.keyboard.press('Escape')
  assert btn.get_attribute('aria-expanded')=='false'
  p.locator('#movie_player').evaluate('el=>el.requestFullscreen()')
  p.wait_for_timeout(400)
- btn.click()
+ btn.press('ArrowDown')
  assert btn.get_attribute('aria-expanded')=='true'
  assert p.evaluate("document.fullscreenElement.id")== 'movie_player'
+ btn.click()
+ p.wait_for_timeout(650)
+ assert btn.get_attribute('aria-pressed')=='true'
+ btn.click()
+ p.wait_for_timeout(650)
+ assert btn.get_attribute('aria-pressed')=='false'
  print('Player capture, toggles, size and fullscreen passed')
  c.close()

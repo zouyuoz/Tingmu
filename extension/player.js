@@ -10,6 +10,7 @@
   icon.alt='';
   button.append(icon);
   const host=document.createElement('div');
+  host.hidden=true;
   host.style.cssText='position:absolute;right:12px;bottom:68px;z-index:1100;max-width:calc(100% - 24px);pointer-events:auto';
   const root=host.attachShadow({mode:'closed'});
   root.innerHTML=`<style>
@@ -19,7 +20,7 @@
     section{background:rgba(0,0,0,.66);color:#fff;font:500 14px/20px Roboto,Arial,"Microsoft JhengHei",sans-serif;
       border-radius:12px;width:340px;max-width:100%;overflow:auto;overscroll-behavior:contain;
       scrollbar-width:thin;padding:8px 0}
-    header,label,footer{display:flex;align-items:center;gap:12px;min-height:48px;padding:0 16px}
+    header,label,footer,.position-row{display:flex;align-items:center;gap:12px;min-height:48px;padding:0 16px}
     header,footer{justify-content:space-between}
     header{border-bottom:1px solid #ffffff26;font-size:14px}
     footer{border-top:1px solid #ffffff26}
@@ -42,6 +43,11 @@
     label>img{flex:none;width:24px;height:24px}
     label:has(select){white-space:nowrap}
     select{min-width:0;max-width:210px;text-overflow:ellipsis}
+    #captionPosition{display:flex;margin-left:auto;padding:2px;border:1px solid #ffffff45;border-radius:999px}
+    #captionPosition label{position:relative;display:grid;place-items:center;width:39px;min-height:30px;padding:0;border-radius:999px;cursor:pointer}
+    #captionPosition input{appearance:none;position:absolute;inset:0;width:100%;height:100%;margin:0;border-radius:inherit}
+    #captionPosition label:has(:checked){background:#ffffff4d}
+    #captionPosition svg{width:18px;height:18px;fill:currentColor;pointer-events:none}
     .engine{gap:6px}
     #backend{font-size:12px}
     option,optgroup{background:#282828}
@@ -57,9 +63,14 @@
     <label>即時翻譯<input id="power" role="switch" type="checkbox"></label>
     <p role="status"></p>
     <div id="ranges"></div>
-    <label>字幕位置<select id="captionPosition">
-      <option value="left">左側</option><option value="center">中央</option><option value="right">右側</option>
-    </select></label>
+    <div class="position-row"><span id="positionLabel">字幕位置</span><div id="captionPosition" role="radiogroup" aria-labelledby="positionLabel">
+      <label title="靠左"><input type="radio" name="captionPosition" value="left" aria-label="靠左">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3,21V19H21v2H3Zm0-4V15H15v2H3Zm0-4V11H21v2H3ZM3,9V7H15V9H3ZM3,5V3H21V5H3Z"/></svg></label>
+      <label title="置中"><input type="radio" name="captionPosition" value="center" aria-label="置中">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8h18v2H3zM7 14h10v2H7z"/></svg></label>
+      <label title="靠右"><input type="radio" name="captionPosition" value="right" aria-label="靠右">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3,5V3H21V5H3ZM9,9V7H21V9H9ZM3,13V11H21v2H3Zm6,4V15H21v2H9ZM3,21V19H21v2H3Z"/></svg></label>
+    </div></div>
     <label>語者辨識 <small>Beta</small><small id="speakerStatus"></small><input id="speakerColors" type="checkbox" role="switch"></label>
     <label class="engine">辨識引擎<small id="backend"></small><select id="enginePref" aria-label="辨識引擎">
       <option value="auto">自動（優先 NPU）</option>
@@ -80,13 +91,14 @@
   </section>`;
   const $=id=>root.getElementById(id);
   const panel=root.querySelector('section'), note=root.querySelector('p');
+  const positions=$('captionPosition').querySelectorAll('input');
   const defaults={...captionAppearance.defaults,enginePref:'auto',delaySeconds:0,targetLanguage:'zh-Hant',members:'',terms:''};
   const values={...defaults};
   const sliders=[
     ['fontScale','大小',0,captionAppearance.sizes.length-1,1,'%'],['backgroundAlpha','背景',0,100,25,'%'],
     ['fontWeight','字重',300,900,100,''],['delaySeconds','延遲',0,10,1,' 秒']
   ];
-  let active=false, player, timer;
+  let active=false, player, timer, closeTimer;
   const send=action=>chrome.runtime.sendMessage({target:'worker',cmd:'player',action});
   let speakerStatus;
   function showSpeaker(){
@@ -103,6 +115,7 @@
     icon.src=chrome.runtime.getURL(active?'SparkSubtitleOn.svg':'SparkSubtitleOff.svg');
     button.title=active?'聽幕 · 翻譯中':'聽幕';
     button.setAttribute('aria-label',button.title);
+    button.setAttribute('aria-pressed',String(active));
     if(message!==undefined)note.textContent=message;
   }
   function draw(){
@@ -115,7 +128,8 @@
       el.nextElementSibling.value=label;
       el.setAttribute('aria-valuetext',label);
     }
-    $('captionPosition').value=captionAppearance.position(values);
+    const alignment=captionAppearance.position(values);
+    for(const input of positions)input.checked=input.value===alignment;
     $('speakerColors').checked=values.speakerColors;
     showSpeaker();
     for(const id of ['enginePref','targetLanguage','members','terms'])if(root.activeElement!==$(id))$(id).value=values[id];
@@ -138,7 +152,7 @@
   }
   const optionIcons={
     fontScale:'format_size', backgroundAlpha:'texture', fontWeight:'format_bold',
-    delaySeconds:'slow_motion_video', captionPosition:'caption_position', speakerColors:'interpreter_mode', targetLanguage:'translate'
+    delaySeconds:'slow_motion_video', speakerColors:'interpreter_mode', targetLanguage:'translate'
   };
   for(const [id,name] of Object.entries(optionIcons)){
     const image=document.createElement('img');
@@ -153,15 +167,16 @@
     $('targetLanguage').append(group);
   }
   for(const id of ['enginePref','members','terms','targetLanguage'])$(id).oninput=()=>save(id,$(id).value);
-  $('captionPosition').onchange=()=>save('captionPosition',$('captionPosition').value);
+  for(const input of positions)input.onchange=()=>save('captionPosition',input.value);
   $('speakerColors').onchange=()=>save('speakerColors',$('speakerColors').checked);
-  $('power').onchange=async e=>{
+  async function togglePower(e){
     if(!e.isTrusted || $('power').ariaDisabled==='true')return;
     $('power').ariaDisabled='true';
     note.textContent='';
     try{await send(active?'stop':'start');}
     finally{$('power').ariaDisabled='false';$('power').checked=active;}
-  };
+  }
+  $('power').onchange=togglePower;
   $('options').onclick=e=>{if(e.isTrusted)send('options');};
   $('audioDetails').ontoggle=()=>{
     const open=$('audioDetails').open && !host.hidden;
@@ -172,6 +187,7 @@
     if(e.isTrusted)$('saveAudioLog').textContent=audioInspector.export()?'已匯出 · 再次匯出':'尚無紀錄';
   };
   function show(open){
+    clearTimeout(closeTimer);
     if(!open && $('audioDetails').open){
       $('audioDetails').open=false;
       audioInspector.show(null);
@@ -180,11 +196,24 @@
     button.setAttribute('aria-expanded',String(open));
     if(open){
       panel.style.maxHeight=Math.max(80,player.clientHeight-82)+'px';
-      $('power').focus({preventScroll:true});
     }
   }
   $('close').onclick=()=>{show(false);button.focus();};
-  button.onclick=e=>{e.stopPropagation();if(e.isTrusted)show(host.hidden);};
+  button.onclick=e=>{e.stopPropagation();togglePower(e);};
+  button.addEventListener('pointerenter',()=>show(true));
+  host.addEventListener('pointerenter',()=>clearTimeout(closeTimer));
+  for(const surface of [button,host])surface.addEventListener('pointerleave',e=>{
+    if(e.pointerType==='touch' || root.activeElement?.matches(':focus-visible'))return;
+    clearTimeout(closeTimer);
+    closeTimer=setTimeout(()=>show(false),250);
+  });
+  button.addEventListener('keydown',e=>{
+    if(e.key!=='ArrowDown')return;
+    e.preventDefault();
+    e.stopPropagation();
+    show(true);
+    $('power').focus({preventScroll:true});
+  });
   const abort=new AbortController();
   for(const event of ['click','dblclick','pointerdown','mousedown','mouseup','wheel','keyup','keypress'])
     host.addEventListener(event,e=>e.stopPropagation());
