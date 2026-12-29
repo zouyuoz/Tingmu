@@ -65,3 +65,13 @@ enroll 重新建立 local/profiles.npz。變更訓練素材後重跑。identify 
 將 local/abcdefghijk.vad.json 匯入面板。若檔案從影片第 90 秒開始，附加 --offset-ms 90000。WebRTC VAD 每 20 ms 判斷，連續 400 ms 非語音時分段，略過不足 300 ms 的語音，每段上限 10 秒。音樂或笑聲也可能觸發。VAD 無法判斷人名。
 
 面板測試請從專案根目錄執行 uv run --with playwright python speaker-lab/check_panel.py，需安裝 Playwright Chromium。測試用暫時的擴充功能權限在模擬播放頁注入面板。
+
+## 離線標註桌面版（Windows）
+
+雙擊 Start-Labeler.cmd。需要上述本機 Python 環境和 Windows 內建音訊輸出，不需要 YouTube、網址、瀏覽器或模型權重。開啟時會自動建立資料夾。
+
+1. 按「錄音資料夾」。單人檔案放入 local/replays/Lily 等六個成員資料夾，多人放入 local/replays/Mixed。用最靠近檔案的父目錄名稱預填成員，不認得就留白。若要保留獨立測試場次，可手動建立 local/replays/test/Lily 或 local/replays/test/Mixed。
+2. 按「重新掃描」，選擇錄音並按「分析／繼續」。每次處理一份。WebRTC VAD 以 20 ms 為單位，停頓 400 ms 分段，忽略不足 300 ms 的語音，最長 10 秒。單人錄音立即依資料夾預填並分類，建議抽查，X 可排除音樂或雜音。
+3. 多人錄音按空白鍵播放或暫停，R 重播，N 跳到待審。按 1 Lily、2 Haewon、3 Sullyoon、4 BAE、5 Jiwoo、6 Kyujin、7 Unknown、8 Overlap，X 略過。每次操作存檔並播放下一個待審片段。點一列可回聽並改標。拖動游標後按 S 可切成兩段重新標，Z 復原本次操作。
+4. 「查看 JSON」開啟 local/annotations/錄音識別碼/segments.json 所在資料夾。時間單位為毫秒，wav 是相對於 local 的路徑。未標記或 Skip 不產生分類檔。成員片段輸出到 local/train/成員/vad_識別碼/（或 test），無須再執行匯出。有效語音不足 1 秒存入 local/excluded/short，Unknown、Overlap 存入 local/excluded/other。
+5. 原始錄音保留。分析後請保持原路徑，避免多個視窗同時修改同一份錄音。更改標註會同步替換工具產生的分類檔，請勿自行修改 vad_ 子目錄。每小時原音約需 115 MB PCM 快取，另加分類 WAV 的容量。訓練前確認各成員均有可用片段，勿再將同一場原檔加入 train 或 test。
