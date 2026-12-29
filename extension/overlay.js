@@ -29,41 +29,36 @@
   const key = () => new URL(location.href).searchParams.get('v') || location.pathname;
   const captions = new CaptionWindow();
   const palette = ['#9fe2ff','#ffe496','#a4f5ba','#e4b9ff','#ffb8b1','#91faed','#ffc28a','#c7ceff'];
-  let stack, fading, position, motion;
-  let paintedSeqs=[];
-  let attached, id, host, lines = [], timeout, observer;
+  let stack, position, motion;
+  const painted = new Map();
+  let attached, id, host, timeout, observer;
   let container, controlsObserver, controls;
-  let nativeCaptions, nativeCaptionObserver;
+  let nativeCaptions, nativeCaptionObserver, nativeMetrics;
   let timer, epoch, delayed;
   const appearance = {...captionAppearance.defaults};
   function restyle() {
     if (!appearance.speakerColors) {
       for (const item of [...captions.visible,...captions.waiting]) delete item.speaker;
     }
-    for (const line of lines) {
-      captionAppearance.apply(line, appearance);
-      if (!appearance.speakerColors) line.style.color = '#fff';
+    for (const line of stack?.querySelectorAll('span') || []) {
+      styleLine(line);
     }
     if(host && stack){
       const nextPosition=captionAppearance.position(appearance);
       const rolling=nextPosition!=='center';
-      if(nextPosition!==position){
+      const moved=nextPosition!==position;
+      if(moved){
         motion?.cancel();
-        fading.replaceChildren();
-        paintedSeqs=[];
+        for(const row of stack.querySelectorAll('.caption-exiting'))row.remove();
         position=nextPosition;
         captions.setRolling(rolling,performance.now());
-        if (rolling) stack.prepend(fading);
-        else stack.before(fading);
-        fading.style.cssText = rolling ? '' : 'position:absolute;inset:0';
       }
       Object.assign(host.style,{
         left:position==='right'?'53%':rolling?'2%':'7%',
         right:position==='left'?'53%':rolling?'2%':'7%',
-        textAlign:position,overflow:rolling?'hidden':'visible'
+        textAlign:position
       });
-      for(const line of lines)line.style.lineHeight=rolling?'1.2':'normal';
-      render();
+      render(!moved);
     }
     layout();
   }
@@ -93,21 +88,28 @@
     if(native !== nativeCaptions){
       nativeCaptionObserver.disconnect();
       nativeCaptions = native;
+      nativeMetrics = null;
       if(native)nativeCaptionObserver.observe(native,{
         subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['class','style','hidden']
       });
     }
-    let nativeBottom;
+    const fallbackBottom = gap + lift;
+    let nativeBox;
     for(const segment of native?.querySelectorAll('.ytp-caption-segment') || []){
-      const box = segment.getBoundingClientRect();
+      const box = Array.from(segment.getClientRects()).at(-1);
       // Match bottom-positioned native cues, including their controls offset.
-      if(box.width && box.height && box.bottom > frame.top + frame.height / 2 &&
+      if(box?.width && box.height && box.bottom > (nativeBox?.bottom ?? frame.top + frame.height / 2) &&
           box.bottom <= frame.bottom && getComputedStyle(segment).visibility === 'visible'){
-        nativeBottom = Math.max(nativeBottom ?? box.bottom, box.bottom);
+        nativeBox = box;
       }
     }
-    const bottom = nativeBottom === undefined ? gap + lift : frame.bottom - nativeBottom;
-    host.style.transition = nativeBottom === undefined && !matchMedia('(prefers-reduced-motion: reduce)').matches
+    // Keep the last native baseline through the empty frames between cues.
+    if(nativeBox)nativeMetrics = {bottom:frame.bottom-nativeBox.bottom,height:nativeBox.height,fallbackBottom};
+    const aligned = nativeMetrics?.fallbackBottom === fallbackBottom;
+    const bottom = aligned ? nativeMetrics.bottom : fallbackBottom;
+    const lineHeight = aligned ? nativeMetrics.height * captionAppearance.multiplier(appearance.fontScale) + 'px' : '1.42';
+    host.style.setProperty('--caption-line-height',lineHeight);
+    host.style.transition = !aligned && !matchMedia('(prefers-reduced-motion: reduce)').matches
       ? 'bottom 160ms ease-out' : '';
     host.style.bottom = bottom + 'px';
     // Give the side columns a fixed clipping area so exiting rows have room to fade.
@@ -126,69 +128,70 @@
   }).catch(error => {
     if (connected()) console.warn('聽幕無法讀取字幕設定', error.message);
   });
-  function fadeRemoved(nextSeqs){
-    const removed=paintedSeqs.filter(seq=>!nextSeqs.includes(seq));
-    if(!removed.length)return;
-    const bounds=captions.rolling ? null : host.getBoundingClientRect();
-    for(const seq of removed){
-      const line=lines[paintedSeqs.indexOf(seq)];
-      const box=line.getBoundingClientRect();
-      if(!box.width || !box.height)continue;
-      const copy=line.cloneNode(true);
-      let exitRow = copy;
-      if (captions.rolling) {
-        // Side captions expire oldest first. Keep each fading row in the stack's flow.
-        exitRow = line.parentNode.cloneNode(false);
-        exitRow.append(copy);
-      } else {
-        Object.assign(copy.style,{
-          position:'absolute',left:(box.left-bounds.left)+'px',bottom:(bounds.bottom-box.bottom)+'px',
-          width:box.width+'px'
-        });
-      }
-      fading.append(exitRow);
-      const animation=copy.animate([{opacity:1},{opacity:0}],{duration:1000,fill:'forwards'});
-      animation.onfinish=()=>{
-        exitRow.remove();
-        if(fading && !fading.childElementCount && !captions.visible.length)host.style.display='none';
-      };
-      if(fading.childElementCount>10)fading.firstElementChild.remove();
-    }
+  function styleLine(line) {
+    captionAppearance.apply(line, appearance);
+    line.style.lineHeight='var(--caption-line-height)';
   }
-  function render() {
+  function addRow() {
+    const row = document.createElement('div');
+    row.style.lineHeight='0';
+    const line = document.createElement('span');
+    line.style.cssText = 'display:inline-block;vertical-align:top;max-width:100%;box-sizing:border-box;text-shadow:0 1px 2px black;overflow-wrap:anywhere;white-space:normal';
+    styleLine(line);
+    row.append(line);
+    stack.append(row);
+    return row;
+  }
+  function render(animate = true) {
     clearTimeout(timeout);
     const now = performance.now();
     const next = captions.tick(now);
     const rows = captions.visible;
-    const seqs=rows.map(item=>item.seq);
-    fadeRemoved(seqs);
-    host.style.display = rows.length || fading.childElementCount ? (captions.rolling?'flex':'block') : 'none';
-    lines.forEach((line, i) => {
-      const msg = rows[i]?.shown;
-      line.parentNode.hidden = !msg;
-      if (line.textContent !== (msg?.text || '')) line.textContent = msg?.text || '';
-      line.style.color = (appearance.speakerColors && palette[rows[i]?.speaker]) || '#fff';
-    });
-    const seq=rows.at(-1)?.seq;
-    if(captions.rolling && seq!=null && seq!==paintedSeqs.at(-1) && !matchMedia('(prefers-reduced-motion: reduce)').matches){
+    for(const [seq,row] of painted){
+      if(rows.some(item=>item.seq===seq))continue;
+      painted.delete(seq);
+      if(!animate){row.remove();continue;}
+      row.classList.add('caption-exiting');
+      row.setAttribute('aria-hidden','true');
+      const fade=row.firstElementChild.animate([{opacity:1},{opacity:0}],{duration:1000,fill:'forwards'});
+      fade.onfinish=()=>{
+        if(!stack || row.parentNode!==stack)return;
+        row.remove();
+        if(!stack.childElementCount)host.style.display='none';
+      };
+    }
+    const exiting=stack.querySelectorAll('.caption-exiting');
+    for(const row of Array.from(exiting).slice(0,Math.max(0,exiting.length-10)))row.remove();
+    const added=[];
+    for(const item of rows){
+      let row=painted.get(item.seq);
+      if(!row){
+        row=addRow();
+        painted.set(item.seq,row);
+        added.push(row);
+      }
+      const line=row.firstElementChild;
+      if(line.textContent!==item.shown.text)line.textContent=item.shown.text;
+      line.style.color=(appearance.speakerColors && palette[item.speaker]) || '#fff';
+    }
+    host.style.display = stack.childElementCount ? 'flex' : 'none';
+    if(animate && added.length && !matchMedia('(prefers-reduced-motion: reduce)').matches){
       // Keep the current stack offset when another cue arrives during a scroll.
       const offset=stack.getBoundingClientRect().bottom-host.getBoundingClientRect().bottom;
-      const distance=lines[rows.length-1].parentNode.getBoundingClientRect().height+offset;
+      const distance=added.reduce((sum,row)=>sum+row.getBoundingClientRect().height,offset);
       motion?.cancel();
       motion=stack.animate([{transform:'translateY('+distance+'px)'},{transform:'translateY(0)'}],
         {duration:210,easing:'ease-out'});
     }
-    paintedSeqs=seqs;
     if (Number.isFinite(next)) timeout = setTimeout(render, Math.max(1, next - now));
   }
   function clear() {
     clearTimeout(timeout);
     captions.reset();
     motion?.cancel();
-    fading?.replaceChildren();
-    paintedSeqs=[];
+    stack?.replaceChildren();
+    painted.clear();
     if (host) host.style.display = 'none';
-    for (const line of lines) line.textContent = '';
   }
   function seek() {
     if(trackSession && (trackSession.ad || showingAd() || !trackSession.track))return;
@@ -364,13 +367,13 @@
     controlsObserver?.disconnect();
     nativeCaptionObserver?.disconnect();
     nativeCaptions = null;
+    nativeMetrics = null;
     container?.removeEventListener('pointerenter', layout);
     container?.removeEventListener('pointerleave', layout);
     container = controls = null;
     host?.remove();
-    host = stack = fading = motion = null;
+    host = stack = motion = null;
     position = null;
-    lines = [];
     document.removeEventListener('yt-navigate-finish', check);
     window.removeEventListener('pagehide', leave);
   }
@@ -383,27 +386,13 @@
     document.addEventListener('yt-navigate-finish', check);
     window.addEventListener('pagehide', leave);
     host = document.createElement('div');
-    host.style.cssText = 'position:absolute;left:7%;right:7%;bottom:1.5%;z-index:55;text-align:center;pointer-events:none;display:none';
+    host.style.cssText = 'position:absolute;left:7%;right:7%;bottom:2%;z-index:55;text-align:center;pointer-events:none;overflow:hidden;display:none';
     const root = host.attachShadow({mode:'closed'});
-    const line = document.createElement('span');
-    line.style.cssText = 'display:inline-block;vertical-align:top;max-width:100%;box-sizing:border-box;text-shadow:0 1px 2px black;overflow-wrap:anywhere;white-space:normal';
     Object.assign(host.style,{flexDirection:'column',justifyContent:'flex-end'});
-    fading=document.createElement('div');
-    fading.className='caption-fades';
-    fading.setAttribute('aria-hidden','true');
-    fading.style.cssText='position:absolute;inset:0';
-    root.append(fading);
     stack=document.createElement('div');
     stack.className='caption-stack';
     stack.style.cssText='position:relative;flex:none';
     root.append(stack);
-    lines = Array.from({length:5},()=>line.cloneNode());
-    for (const span of lines) {
-      const row = document.createElement('div');
-      row.style.lineHeight='0';
-      row.append(span);
-      stack.append(row);
-    }
     restyle();
     container = player();
     container.append(host);

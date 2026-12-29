@@ -43,11 +43,16 @@
     label>img{flex:none;width:24px;height:24px}
     label:has(select){white-space:nowrap}
     select{min-width:0;max-width:210px;text-overflow:ellipsis}
-    #captionPosition{display:flex;margin-left:auto;padding:2px;border:1px solid #ffffff45;border-radius:999px}
-    #captionPosition label{position:relative;display:grid;place-items:center;width:39px;min-height:30px;padding:0;border-radius:999px;cursor:pointer}
+    .position-row>span{white-space:nowrap}
+    #captionPosition{position:relative;display:flex;width:184.5px;min-width:0;margin-left:auto;padding:2px;border:1px solid #ffffff45;border-radius:999px}
+    #captionPosition::before{content:"";position:absolute;inset:2px auto 2px 2px;width:calc((100% - 4px) / 3);
+      border-radius:999px;background:#ffffff4d;transform:translateX(var(--selection,0%));transition:transform 180ms ease-out;pointer-events:none}
+    #captionPosition:has([value=center]:checked){--selection:100%}
+    #captionPosition:has([value=right]:checked){--selection:200%}
+    @media(prefers-reduced-motion:reduce){#captionPosition::before{transition:none}}
+    #captionPosition label{position:relative;display:grid;place-items:center;flex:1;min-width:0;min-height:30px;padding:0;border-radius:999px;cursor:pointer}
     #captionPosition input{appearance:none;position:absolute;inset:0;width:100%;height:100%;margin:0;border-radius:inherit}
-    #captionPosition label:has(:checked){background:#ffffff4d}
-    #captionPosition svg{width:18px;height:18px;fill:currentColor;pointer-events:none}
+    #captionPosition svg,#captionPosition img{width:18px;height:18px;fill:currentColor;pointer-events:none}
     .engine{gap:6px}
     #backend{font-size:12px}
     option,optgroup{background:#282828}
@@ -67,7 +72,7 @@
       <label title="靠左"><input type="radio" name="captionPosition" value="left" aria-label="靠左">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3,21V19H21v2H3Zm0-4V15H15v2H3Zm0-4V11H21v2H3ZM3,9V7H15V9H3ZM3,5V3H21V5H3Z"/></svg></label>
       <label title="置中"><input type="radio" name="captionPosition" value="center" aria-label="置中">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8h18v2H3zM7 14h10v2H7z"/></svg></label>
+        <img src="${chrome.runtime.getURL('player-icons/caption_center.svg')}" alt=""></label>
       <label title="靠右"><input type="radio" name="captionPosition" value="right" aria-label="靠右">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3,5V3H21V5H3ZM9,9V7H21V9H9ZM3,13V11H21v2H3Zm6,4V15H21v2H9ZM3,21V19H21v2H3Z"/></svg></label>
     </div></div>

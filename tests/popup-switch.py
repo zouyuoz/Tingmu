@@ -42,6 +42,7 @@ with tempfile.TemporaryDirectory(dir=work,ignore_cleanup_errors=True) as tmp,syn
     p.goto(sw.url.replace('worker.js','popup.html'))
     p.locator('#toggle:enabled').wait_for()
     mode=p.locator('#captionPosition')
+    assert all(abs(mode.bounding_box()[edge]-p.locator('#fontScale').bounding_box()[edge])<1 for edge in ('x','width'))
     assert mode.input_value()=='center'
     sw.evaluate('chrome.storage.local.set({rightScroll:true})')
     p.wait_for_function("()=> document.querySelector('#captionPosition').value==='right'")

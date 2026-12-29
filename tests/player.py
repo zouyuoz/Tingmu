@@ -90,28 +90,30 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp,sync_playwri
  p.evaluate("""()=>{
    const native=document.createElement('div');
    native.id='ytp-caption-window-container';
-   native.innerHTML='<span class="ytp-caption-segment" style="position:absolute;left:12px;bottom:18px">Native captions</span>';
+   native.innerHTML='<span class="ytp-caption-segment" style="position:absolute;left:12px;bottom:18px;font-size:27px;line-height:38px">Native captions</span>';
    document.querySelector('#movie_player').append(native);
  }""")
  native=p.locator('.ytp-caption-segment')
  mode=p.get_by_role('radiogroup',name='字幕位置')
+ assert abs(mode.bounding_box()['width']-184.5)<1
+ assert mode.evaluate("el=>getComputedStyle(el,'::before').transitionDuration")=='0.18s'
  assert mode.get_by_role('radio',name='置中').is_checked()
  mode.get_by_role('radio',name='靠右').check()
  p.wait_for_timeout(150)
  assert s.evaluate("chrome.storage.local.get('captionPosition')")['captionPosition']=='right'
- def caption(seq):
-  s.evaluate("seq=>current().then(x=>page(x.tab,'caption',{seq,epoch:0,text:'Caption '+seq,final:true}))",seq)
+ def caption(seq,text=None,final=True,scheduled=False):
+  s.evaluate("msg=>current().then(x=>page(x.tab,'caption',msg))",dict(seq=seq,epoch=0,text=text or f'Caption {seq}',final=final,scheduled=scheduled))
  for i in range(1,6):
   caption(i)
  p.wait_for_timeout(300)
- visible=p.locator('.caption-stack > div:not(.caption-fades) > span:visible')
+ visible=p.locator('.caption-stack > div:not(.caption-exiting) > span:visible')
  stack=p.locator('.caption-stack')
- fading=p.locator('.caption-fades span')
+ fading=p.locator('.caption-exiting span')
  before=[row.bounding_box()['y'] for row in visible.all()]
  caption(6)
  movement=stack.evaluate("""stack=>{
    const [scroll]=stack.getAnimations();
-   const fading=stack.parentNode.querySelector('.caption-fades span');
+   const fading=stack.querySelector('.caption-exiting span');
    const survivor=[...stack.querySelectorAll('span')].find(line=>line.textContent==='Caption 2');
    scroll.pause();
    scroll.currentTime=0;
@@ -129,6 +131,7 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp,sync_playwri
  assert all(abs(r['x']+r['width']-frame['x']-frame['width']*.98)<1 for r in rects)
  def bottom(box):return box['y']+box['height']
  assert all(abs(bottom(a)-b['y'])<1 for a,b in zip(rects,rects[1:]))
+ assert all(abs(row['height']-native.bounding_box()['height'])<1 for row in rects)
  assert abs(bottom(rects[-1])-bottom(native.bounding_box()))<1
  fade=fading.first.evaluate("""node=>{
    const effect=node.getAnimations()[0].effect;
@@ -163,6 +166,19 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp,sync_playwri
  r=visible.last.bounding_box()
  assert abs(r['x']+r['width']/2-frame['x']-frame['width']/2)<1
  assert abs(bottom(r)-bottom(native.bounding_box()))<1
+ native.evaluate("el=>el.hidden=true")
+ p.wait_for_timeout(250)
+ assert visible.last.bounding_box()==r
+ native.evaluate("el=>el.hidden=false")
+ caption(7,final=False,scheduled=True)
+ assert stack.evaluate("el=>el.getAnimations()[0].effect.getTiming().duration")==210
+ stack.evaluate('el=>Promise.all(el.getAnimations().map(a=>a.finished))')
+ before=visible.last.element_handle()
+ bounds=before.bounding_box()
+ caption(7,'Final text')
+ assert before.inner_text()=='Final text'
+ assert before.bounding_box()['y']==bounds['y']
+ assert stack.evaluate('el=>el.getAnimations().length')==0
  native.evaluate('el=>el.parentNode.remove()')
  p.wait_for_timeout(250)
  assert abs(bottom(visible.last.bounding_box())-(bottom(frame)-frame['height']*.02-56))<1
