@@ -1,0 +1,7 @@
+.venv/
+local/
+*.wav
+*.mp3
+*.m4a
+*.flac
+*.npz

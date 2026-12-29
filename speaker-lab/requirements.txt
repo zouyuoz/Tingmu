@@ -1,0 +1,9 @@
+torch==2.7.1+cpu
+torchaudio==2.7.1+cpu
+speechbrain==1.0.3
+huggingface-hub==0.34.4
+soundfile==0.14.0
+imageio-ffmpeg==0.8.2
+webrtcvad-wheels==2.0.14.post1
+numpy==2.2.6
+scipy==1.15.3
