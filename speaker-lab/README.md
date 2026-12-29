@@ -41,3 +41,27 @@ enroll 重新建立 local/profiles.npz。變更訓練素材後重跑。identify 
 ~~~
 
 整合測試使用模型庫提供的範例，首次執行會下載。臨時資料夾內以合成變速資料測試流程，不代表真人辨識率。
+
+## YouTube 語者標註
+
+在 chrome://extensions 開啟開發人員模式，按「載入未封裝項目」，選擇 speaker-lab/annotator。開啟 www.youtube.com/watch?v=... 的回放，點「聽幕 · 語者標註」擴充功能圖示。再次點擊可收起。無須啟動字幕翻譯或提供 API 金鑰。
+
+1 Lily、2 Haewon、3 Sullyoon、4 BAE、5 Jiwoo、6 Kyujin、7 Unknown、8 Overlap。面板開啟期間這些數字鍵取代 YouTube 跳轉快捷鍵。輸入文字時不攔截。
+
+- 按住標記。按下開始，放開結束。跳轉會取消目前片段。
+- 點按換人。按 2 開始 Haewon，按 1 同時結束上一段並開始 Lily，再按 1 結束。長停頓請自行結束。
+- 逐段審核。匯入候選 JSON，按「播放待審」。聽出是誰就按數字，自動播放下一段。R 重播，X 丟棄。片段內換人時先暫停再按該列「切」，兩段都會變成待審。「修」可直接輸入起訖秒數。
+
+標記按影片 ID 暫存在 Chrome 本機。請勿同時開多個分頁編輯同一部影片。定期匯出備份，匯入會取代目前清單。JSON 的 segments 使用 start_ms、end_ms 和 speaker，時間以播放器的影片起點為零。null 表示未確認，Unknown 是已確認的其他人。直播回放若有剪輯或時間軸移動，請重新核對。工具不錄音、不下載影片，也不會自動把 JSON 加入訓練集。
+
+### 自動提議說話時間
+
+在 speaker-lab 目錄對有權使用、與回放時間軸相同的本機影音檔執行（把 abcdefghijk 換成網址 v 參數的 11 位 ID）：
+
+~~~powershell
+.\.venv\Scripts\python.exe propose.py "local\replay.m4a" abcdefghijk
+~~~
+
+將 local/abcdefghijk.vad.json 匯入面板。若檔案從影片第 90 秒開始，附加 --offset-ms 90000。WebRTC VAD 每 20 ms 判斷，連續 400 ms 非語音時分段，略過不足 300 ms 的語音，每段上限 10 秒。音樂或笑聲也可能觸發。VAD 無法判斷人名。
+
+面板測試請從專案根目錄執行 uv run --with playwright python speaker-lab/check_panel.py，需安裝 Playwright Chromium。測試用暫時的擴充功能權限在模擬播放頁注入面板。

@@ -1,0 +1,8 @@
+{
+  "manifest_version": 3,
+  "name": "聽幕 · 語者標註",
+  "version": "0.1.0",
+  "permissions": ["activeTab", "scripting", "storage"],
+  "background": {"service_worker": "worker.js"},
+  "action": {"default_title": "在 YouTube 開啟或收起語者標註"}
+}
